@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Trader</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      color: #c0d8ff;
+      font-family: 'Courier New', monospace;
+      overflow: hidden;
+      user-select: none;
+    }
+    #c { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; }
+
+    /* HUD TOP */
+    #hud-top {
+      position: fixed; top: 0; left: 0; right: 0;
+      display: flex; justify-content: center; gap: 40px;
+      padding: 8px 20px;
+      background: rgba(4, 10, 28, 0.92);
+      border-bottom: 1px solid #0e2a5a;
+      z-index: 10;
+    }
+    .hud-item { text-align: center; }
+    .hud-label { font-size: 9px; color: #335577; letter-spacing: 1px; text-transform: uppercase; }
+    .hud-val { font-size: 14px; color: #00ccff; font-weight: bold; margin-top: 1px; }
+
+    /* PANELS */
+    .panel {
+      position: fixed;
+      background: rgba(4, 12, 30, 0.90);
+      border: 1px solid #0e2a5a;
+      border-radius: 5px;
+      padding: 12px;
+      backdrop-filter: blur(6px);
+      z-index: 10;
+    }
+    .panel h3 {
+      font-size: 11px; color: #00aaff;
+      text-transform: uppercase; letter-spacing: 1.5px;
+      margin-bottom: 3px;
+    }
+    .panel-sub { font-size: 10px; color: #335577; margin-bottom: 8px; }
+    .divider { border: none; border-top: 1px solid #0a2040; margin: 8px 0; }
+
+    #panel-left  { top: 52px; left: 10px; width: 228px; max-height: calc(100vh - 130px); overflow-y: auto; }
+    #panel-right { top: 52px; right: 10px; width: 218px; max-height: calc(100vh - 130px); overflow-y: auto; }
+
+    /* BOTTOM BAR */
+    #panel-bottom {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 2px;
+      background: rgba(4, 12, 30, 0.90);
+      border: 1px solid #0e2a5a;
+      border-radius: 5px; padding: 8px 14px; z-index: 10;
+    }
+    .upg-slot { text-align: center; padding: 0 10px; border-right: 1px solid #0a2040; }
+    .upg-slot:last-child { border-right: none; }
+    .upg-name { font-size: 9px; color: #335577; text-transform: uppercase; letter-spacing: .5px; }
+    .upg-lbl  { font-size: 12px; color: #00aaff; font-weight: bold; margin: 2px 0; }
+    .upg-bars { display: flex; gap: 3px; justify-content: center; }
+    .upg-bar  { width: 18px; height: 5px; border-radius: 2px; background: #081828; border: 1px solid #0a2040; }
+    .upg-bar.on  { background: #0077cc; border-color: #0099ee; }
+    .upg-bar.max { background: #cc8800; border-color: #ffaa00; }
+
+    /* GOODS LIST */
+    .good-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px; }
+    .good-name { color: #7799bb; }
+    .good-price { font-weight: bold; }
+    .good-qty { font-size: 10px; color: #cc8833; }
+    .tag { font-size: 9px; background: rgba(0,80,200,.15); border: 1px solid #003888; color: #0066cc; padding: 1px 5px; border-radius: 2px; display: inline-block; margin-bottom: 6px; }
+
+    /* TRAVEL LIST */
+    .trav-item { padding: 6px 0; border-bottom: 1px solid #081828; cursor: pointer; }
+    .trav-item:last-child { border-bottom: none; }
+    .trav-item:hover .trav-name { color: #33ccff; }
+    .trav-name { font-size: 12px; transition: color .15s; }
+    .trav-meta { display: flex; justify-content: space-between; font-size: 10px; color: #335577; margin-top: 2px; }
+    .trav-fuel { color: #cc8833; }
+    .trav-disabled { opacity: .45; cursor: not-allowed !important; }
+
+    /* BUTTONS */
+    .btn {
+      display: inline-block; padding: 5px 12px;
+      background: #061428; border: 1px solid #0044aa;
+      color: #0099ee; font-family: inherit; font-size: 11px;
+      cursor: pointer; border-radius: 3px; text-align: center;
+      transition: background .15s, border-color .15s;
+    }
+    .btn:hover { background: #082040; border-color: #0077ff; color: #33bbff; }
+    .btn:disabled { opacity: .35; cursor: not-allowed; pointer-events: none; }
+    .btn.g { border-color: #005522; color: #00cc66; }
+    .btn.g:hover { background: #001a0e; border-color: #00aa44; }
+    .btn.r { border-color: #880000; color: #ee3344; }
+    .btn.r:hover { background: #1a0000; border-color: #cc0000; }
+    .btn.full { width: 100%; margin-top: 4px; }
+    .btn-row { display: flex; gap: 4px; margin-top: 6px; }
+    .btn-row .btn { flex: 1; }
+
+    /* MODAL */
+    #modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0, 5, 20, 0.72);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; backdrop-filter: blur(4px);
+    }
+    #modal-overlay.hidden { display: none; }
+    #modal-box {
+      background: #04091e; border: 1px solid #0e2a5a;
+      border-radius: 7px; padding: 22px 22px 18px;
+      min-width: 350px; max-width: 500px;
+      max-height: 82vh; overflow-y: auto; position: relative;
+    }
+    #modal-close {
+      position: absolute; top: 10px; right: 10px;
+      background: none; border: 1px solid #0e2a5a;
+      color: #335577; cursor: pointer; padding: 1px 8px;
+      border-radius: 3px; font-family: inherit; font-size: 13px;
+    }
+    #modal-close:hover { color: #ee3344; border-color: #880000; }
+    .modal-title { font-size: 13px; color: #00aaff; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
+
+    /* TRADE TABLE */
+    .trade-row { display: grid; grid-template-columns: 1fr 60px 60px 60px; gap: 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid #081828; font-size: 12px; }
+    .trade-row:last-child { border-bottom: none; }
+    .trade-gname { color: #7799bb; }
+    .trade-sub { font-size: 10px; color: #cc8833; }
+    .trade-price { text-align: right; font-weight: bold; }
+    .trade-btn { padding: 3px 0; font-size: 11px; width: 100%; }
+
+    /* UPGRADE ROWS */
+    .upg-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #081828; }
+    .upg-row:last-child { border-bottom: none; }
+    .upg-row-name { font-size: 13px; color: #00aaff; }
+    .upg-row-desc { font-size: 10px; color: #335577; margin-top: 2px; }
+    .upg-cost { font-size: 11px; color: #cc8833; margin-bottom: 3px; text-align: right; }
+
+    /* STAR LABELS */
+    #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .star-label { position: absolute; text-align: center; pointer-events: none; }
+    .slabel-name { font-size: 11px; color: #7799bb; text-shadow: 0 0 8px rgba(0,100,220,.7); white-space: nowrap; }
+    .slabel-sub  { font-size: 9px; color: #335577; }
+    .star-label.cur .slabel-name { color: #00ccff; }
+
+    /* TRAVEL STATUS */
+    #travel-status {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      background: rgba(4,12,30,.92); border: 1px solid #0044aa;
+      border-radius: 6px; padding: 14px 28px; text-align: center;
+      z-index: 20; display: none;
+    }
+    #travel-status.vis { display: block; }
+    #tbar-bg { width: 200px; height: 3px; background: #081828; border-radius: 2px; margin: 8px auto 0; }
+    #tbar    { height: 100%; background: #00aaff; border-radius: 2px; width: 0; transition: width .08s; }
+
+    /* TOAST */
+    #toast {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+      background: rgba(4,12,30,.95); border: 1px solid #0e2a5a;
+      border-radius: 4px; padding: 7px 18px; font-size: 11px; color: #00ccff;
+      z-index: 50; opacity: 0; transition: opacity .3s; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+
+    /* WIN */
+    #win-screen {
+      position: fixed; inset: 0; background: rgba(0,2,15,.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 200;
+    }
+    #win-screen.hidden { display: none; }
+    #win-screen h1 { font-size: 44px; color: #ffaa00; text-shadow: 0 0 40px rgba(255,150,0,.7); letter-spacing: 4px; margin-bottom: 12px; }
+    #win-screen p  { font-size: 14px; color: #7799bb; text-align: center; max-width: 380px; margin-bottom: 10px; }
+    .win-cred { font-size: 20px; color: #00ff88; margin: 10px 0 24px; }
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #02060f; }
+    ::-webkit-scrollbar-thumb { background: #0e2a5a; border-radius: 2px; }
+
+    /* Stat box */
+    .stat-box { background: #070e22; border-radius: 4px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; }
+    .stat-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .stat-row:last-child { margin-bottom: 0; }
+    .stat-key { color: #335577; }
+    .stat-val { color: #7799bb; }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+<div id="labels"></div>
+
+<!-- HUD -->
+<div id="hud-top">
+  <div class="hud-item"><div class="hud-label">Credits</div><div class="hud-val" id="h-credits">500</div></div>
+  <div class="hud-item"><div class="hud-label">Cargo</div><div class="hud-val"><span id="h-cargo">0</span>/<span id="h-cmax">10</span></div></div>
+  <div class="hud-item"><div class="hud-label">Fuel</div><div class="hud-val"><span id="h-fuel">100</span>/100</div></div>
+  <div class="hud-item"><div class="hud-label">Location</div><div class="hud-val" id="h-loc">Sol</div></div>
+</div>
+
+<!-- Left panel -->
+<div id="panel-left" class="panel">
+  <h3 id="p-name">Sol</h3>
+  <div class="panel-sub" id="p-sub">Homeworld</div>
+  <div class="tag" id="p-tag">Produces: Food</div>
+  <hr class="divider">
+  <div style="font-size:9px;color:#335577;letter-spacing:.5px;margin-bottom:4px;">MARKET PRICES</div>
+  <div id="goods-list"></div>
+  <hr class="divider">
+  <div class="btn-row">
+    <button class="btn" onclick="openTradeModal()">Trade</button>
+    <button class="btn" onclick="openRefuelModal()">Refuel</button>
+  </div>
+  <button class="btn full" onclick="openUpgradeModal()">Ship Upgrades</button>
+</div>
+
+<!-- Right panel -->
+<div id="panel-right" class="panel">
+  <h3>Navigation</h3>
+  <div class="panel-sub">Click star or select below</div>
+  <hr class="divider">
+  <div id="travel-list"></div>
+</div>
+
+<!-- Bottom -->
+<div id="panel-bottom">
+  <div class="upg-slot"><div class="upg-name">Cargo</div><div class="upg-lbl" id="u-cargo">Mk I</div><div class="upg-bars" id="ub-cargo"></div></div>
+  <div class="upg-slot"><div class="upg-name">Engine</div><div class="upg-lbl" id="u-engine">Mk I</div><div class="upg-bars" id="ub-engine"></div></div>
+  <div class="upg-slot"><div class="upg-name">Fuel Sys</div><div class="upg-lbl" id="u-fuel">Mk I</div><div class="upg-bars" id="ub-fuel"></div></div>
+  <div class="upg-slot"><div class="upg-name">Hull</div><div class="upg-lbl" id="u-hull">Mk I</div><div class="upg-bars" id="ub-hull"></div></div>
+</div>
+
+<!-- Travel status -->
+<div id="travel-status">
+  <div style="font-size:11px;color:#335577;letter-spacing:1px;">TRAVELING</div>
+  <div id="t-dest" style="color:#00aaff;font-size:13px;margin-top:3px;"></div>
+  <div id="tbar-bg"><div id="tbar"></div></div>
+</div>
+
+<!-- Modal -->
+<div id="modal-overlay" class="hidden">
+  <div id="modal-box">
+    <button id="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title" id="modal-title"></div>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Win screen -->
+<div id="win-screen" class="hidden">
+  <h1>VICTORY</h1>
+  <p>You have fully mastered your ship and conquered every trade route in the galaxy.</p>
+  <div class="win-cred">Final Credits: <span id="w-credits">0</span></div>
+  <button class="btn g" onclick="location.reload()" style="font-size:14px;padding:10px 32px;">Play Again</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ─────────────────────────────────────────────
+//  CONSTANTS
+// ─────────────────────────────────────────────
+
+const GOODS = ['Food','Metals','Technology','Medicine','Fuel Cells','Luxury Goods'];
+
+const SYSTEMS = [
+  { id:0, name:'Sol',            sub:'Homeworld',      col:0x44aaff, sz:14, pos:[  0,  0,   0], specialty:'Food',         fuelPx:3,
+    bp:{ Food:10, Metals:42, Technology:82, Medicine:62, 'Fuel Cells':52, 'Luxury Goods':125 } },
+  { id:1, name:'Arcturus Prime', sub:'Tech Hub',        col:0xff8833, sz:11, pos:[220, 25,-155], specialty:'Technology',   fuelPx:4,
+    bp:{ Food:28, Metals:36, Technology:24, Medicine:58, 'Fuel Cells':48, 'Luxury Goods':112 } },
+  { id:2, name:'Rigel Station',  sub:'Industrial Hub',  col:0xff3333, sz:12, pos:[-195,-18,-118], specialty:'Metals',     fuelPx:4,
+    bp:{ Food:24, Metals:12, Technology:78, Medicine:70, 'Fuel Cells':58, 'Luxury Goods':138 } },
+  { id:3, name:'Vega Medical',   sub:'Medical Center',  col:0x33ffcc, sz:10, pos:[118, 48, 208], specialty:'Medicine',    fuelPx:3,
+    bp:{ Food:18, Metals:50, Technology:80, Medicine:18, 'Fuel Cells':65, 'Luxury Goods':120 } },
+  { id:4, name:'Proxima Fuel',   sub:'Fuel Depot',      col:0xffff44, sz: 9, pos:[-112,-42, 188], specialty:'Fuel Cells', fuelPx:1,
+    bp:{ Food:26, Metals:44, Technology:70, Medicine:74, 'Fuel Cells':14, 'Luxury Goods':130 } },
+  { id:5, name:'Sirius Luxe',    sub:'Luxury Market',   col:0xcc44ff, sz:11, pos:[-58, 62,-258], specialty:'Luxury Goods',fuelPx:5,
+    bp:{ Food:22, Metals:46, Technology:90, Medicine:54, 'Fuel Cells':58, 'Luxury Goods':32  } },
+];
+
+const UPG = {
+  cargo:  { name:'Cargo Hold',   tiers:[{lbl:'Mk I',v:10,c:0},{lbl:'Mk II',v:20,c:500},{lbl:'Mk III',v:35,c:1500},{lbl:'Mk IV',v:50,c:4000}] },
+  engine: { name:'Engine Drive', tiers:[{lbl:'Mk I',v:1.0,c:0},{lbl:'Mk II',v:1.5,c:800},{lbl:'Mk III',v:2.0,c:2000},{lbl:'Mk IV',v:3.0,c:5000}] },
+  fuel:   { name:'Fuel System',  tiers:[{lbl:'Mk I',v:1.0,c:0},{lbl:'Mk II',v:0.8,c:600},{lbl:'Mk III',v:0.6,c:1800},{lbl:'Mk IV',v:0.4,c:4500}] },
+  hull:   { name:'Hull Plating', tiers:[{lbl:'Mk I',v:1,c:0},{lbl:'Mk II',v:2,c:400},{lbl:'Mk III',v:3,c:1200},{lbl:'Mk IV',v:4,c:3000}] },
+};
+
+const MAX_FUEL   = 100;
+const PRICE_REC  = 0.3;   // price recovery per visit
+
+// ─────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────
+
+let S = {};
+
+function initState() {
+  const prices = {};
+  SYSTEMS.forEach(s => {
+    prices[s.id] = {};
+    GOODS.forEach(g => { prices[s.id][g] = s.bp[g]; });
+  });
+  S = {
+    credits: 500, fuel: MAX_FUEL,
+    cur: 0, cargo: {},
+    upg: { cargo:0, engine:0, fuel:0, hull:0 },
+    prices,
+    traveling: false,
+    tFrom: 0, tTo: 0,
+    tStart: 0, tDur: 4,
+    won: false,
+  };
+}
+
+const cargoMax  = () => UPG.cargo.tiers[S.upg.cargo].v;
+const cargoUsed = () => Object.values(S.cargo).reduce((a,b)=>a+b, 0);
+const engSpeed  = () => UPG.engine.tiers[S.upg.engine].v;
+const fuelEff   = () => UPG.fuel.tiers[S.upg.fuel].v;
+const sysPrice  = (id, g) => Math.round(S.prices[id][g]);
+const hexColor  = n => '#' + n.toString(16).padStart(6,'0');
+const fmt       = n => Math.floor(n).toLocaleString();
+
+function fuelCost(a, b) {
+  const pa = SYSTEMS[a].pos, pb = SYSTEMS[b].pos;
+  const d  = Math.hypot(pb[0]-pa[0], pb[1]-pa[1], pb[2]-pa[2]);
+  return Math.max(8, Math.round((3 + d/18) * fuelEff()));
+}
+
+// ─────────────────────────────────────────────
+//  ECONOMY
+// ─────────────────────────────────────────────
+
+function tryBuy(good, qty) {
+  const price = sysPrice(S.cur, good);
+  const total = price * qty;
+  if (total > S.credits)             { toast('Not enough credits!'); return false; }
+  if (cargoUsed() + qty > cargoMax()) { toast('Cargo hold full!');   return false; }
+  S.credits -= total;
+  S.cargo[good] = (S.cargo[good]||0) + qty;
+  const base = SYSTEMS[S.cur].bp[good];
+  S.prices[S.cur][good] = Math.min(base*2, S.prices[S.cur][good] * (1 + 0.05*qty));
+  return true;
+}
+
+function trySell(good, qty) {
+  if ((S.cargo[good]||0) < qty) { toast('Not enough cargo!'); return false; }
+  const price = sysPrice(S.cur, good);
+  S.credits += price * qty;
+  S.cargo[good] -= qty;
+  if (!S.cargo[good]) delete S.cargo[good];
+  const base = SYSTEMS[S.cur].bp[good];
+  S.prices[S.cur][good] = Math.max(base*0.5, S.prices[S.cur][good] * (1 - 0.04*qty));
+  return true;
+}
+
+function tryRefuel(units) {
+  const avail = MAX_FUEL - S.fuel;
+  if (avail <= 0)              { toast('Tank is full!'); return false; }
+  const actual = Math.min(units, avail);
+  const cost   = actual * SYSTEMS[S.cur].fuelPx;
+  if (cost > S.credits)        { toast('Not enough credits!'); return false; }
+  S.credits -= cost;
+  S.fuel    += actual;
+  return true;
+}
+
+function tryUpgrade(key) {
+  const lvl = S.upg[key];
+  if (lvl >= 3) { toast('Already maxed!'); return false; }
+  const cost = UPG[key].tiers[lvl+1].c;
+  if (cost > S.credits) { toast('Not enough credits!'); return false; }
+  S.credits -= cost;
+  S.upg[key]++;
+  toast(`${UPG[key].name} upgraded to ${UPG[key].tiers[S.upg[key]].lbl}!`);
+  if (Object.values(S.upg).every(v => v >= 3) && !S.won) {
+    S.won = true;
+    setTimeout(showWin, 1200);
+  }
+  return true;
+}
+
+function onArrive(id) {
+  GOODS.forEach(g => {
+    const base = SYSTEMS[id].bp[g];
+    S.prices[id][g] += (base - S.prices[id][g]) * PRICE_REC;
+  });
+}
+
+// ─────────────────────────────────────────────
+//  THREE.JS
+// ─────────────────────────────────────────────
+
+let scene, camera, renderer, clock;
+let sysMeshes = [], shipGrp, stars;
+let labelEls  = [];
+let travelLine = null;
+let camTheta = 0.4, camPhi = 1.15, camR = 480;
+let dragActive = false, mDownX = 0, mDownY = 0, dTheta = 0, dPhi = 0;
+
+function initThree() {
+  const canvas = document.getElementById('c');
+  scene    = new THREE.Scene();
+  scene.background = new THREE.Color(0x020810);
+  scene.fog        = new THREE.FogExp2(0x020810, 0.0007);
+
+  camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 1, 3000);
+  syncCamera();
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  clock = new THREE.Clock();
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0x112244, 3));
+  const dir = new THREE.DirectionalLight(0x8899ff, 0.6);
+  dir.position.set(100, 200, 150);
+  scene.add(dir);
+
+  buildStars();
+  buildSystems();
+  buildShip();
+  buildLabels();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+
+function syncCamera() {
+  camera.position.set(
+    camR * Math.sin(camPhi) * Math.sin(camTheta),
+    camR * Math.cos(camPhi),
+    camR * Math.sin(camPhi) * Math.cos(camTheta)
+  );
+  camera.lookAt(0, 0, 0);
+}
+
+function buildStars() {
+  const N = 3200;
+  const pos = new Float32Array(N*3);
+  const col = new Float32Array(N*3);
+  for (let i = 0; i < N; i++) {
+    pos[i*3]   = (Math.random()-.5)*2200;
+    pos[i*3+1] = (Math.random()-.5)*2200;
+    pos[i*3+2] = (Math.random()-.5)*2200;
+    const b = .4 + Math.random()*.6;
+    col[i*3]   = b*(.7+Math.random()*.3);
+    col[i*3+1] = b*(.75+Math.random()*.25);
+    col[i*3+2] = b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+  stars = new THREE.Points(g, new THREE.PointsMaterial({ size:1.4, vertexColors:true }));
+  scene.add(stars);
+
+  // Nebula sheets
+  for (let i = 0; i < 6; i++) {
+    const ng = new THREE.PlaneGeometry(300+Math.random()*250, 180+Math.random()*150);
+    const nm = new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setHSL(Math.random(), .8, .2),
+      transparent: true, opacity: .035, side: THREE.DoubleSide, depthWrite: false
+    });
+    const np = new THREE.Mesh(ng, nm);
+    np.position.set((Math.random()-.5)*700,(Math.random()-.5)*250,(Math.random()-.5)*700);
+    np.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+    scene.add(np);
+  }
+}
+
+function buildSystems() {
+  sysMeshes = [];
+
+  // Connection lines
+  const lineMat = new THREE.LineBasicMaterial({ color:0x081828, transparent:true, opacity:.4 });
+  for (let i = 0; i < SYSTEMS.length; i++)
+    for (let j = i+1; j < SYSTEMS.length; j++) {
+      const pts = [new THREE.Vector3(...SYSTEMS[i].pos), new THREE.Vector3(...SYSTEMS[j].pos)];
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    }
+
+  SYSTEMS.forEach(sys => {
+    const grp = new THREE.Group();
+    grp.position.set(...sys.pos);
+
+    // Core sphere
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(sys.sz, 32, 32),
+      new THREE.MeshPhongMaterial({ color:sys.col, emissive:sys.col, emissiveIntensity:.45, shininess:90 })
+    );
+    mesh.userData.sysId = sys.id;
+    grp.add(mesh);
+    sysMeshes.push(mesh);
+
+    // Inner glow
+    grp.add(new THREE.Mesh(
+      new THREE.SphereGeometry(sys.sz*2.2, 12, 12),
+      new THREE.MeshBasicMaterial({ color:sys.col, transparent:true, opacity:.06, depthWrite:false })
+    ));
+    // Outer glow
+    grp.add(new THREE.Mesh(
+      new THREE.SphereGeometry(sys.sz*4, 8, 8),
+      new THREE.MeshBasicMaterial({ color:sys.col, transparent:true, opacity:.02, depthWrite:false })
+    ));
+
+    // Point light
+    grp.add(new THREE.PointLight(sys.col, 2, sys.sz*22));
+
+    // Orbital ring
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(sys.sz*2, .5, 4, 40),
+      new THREE.MeshBasicMaterial({ color:sys.col, transparent:true, opacity:.25 })
+    );
+    ring.rotation.x = Math.PI/2 + (Math.random()-.5)*.6;
+    ring.rotation.z = Math.random()*Math.PI;
+    grp.add(ring);
+
+    scene.add(grp);
+  });
+}
+
+function buildShip() {
+  shipGrp = new THREE.Group();
+
+  // Body – cone, tip toward -Z after rotation
+  const body = new THREE.Mesh(
+    new THREE.ConeGeometry(4, 18, 7),
+    new THREE.MeshPhongMaterial({ color:0x88bbff, emissive:0x112244, shininess:120 })
+  );
+  body.rotation.x = -Math.PI/2;
+  shipGrp.add(body);
+
+  // Wings
+  const wings = new THREE.Mesh(
+    new THREE.BoxGeometry(24, 1.2, 9),
+    new THREE.MeshPhongMaterial({ color:0x3377bb, emissive:0x091933, shininess:70 })
+  );
+  wings.position.z = 3;
+  shipGrp.add(wings);
+
+  // Engine glow
+  const eng = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 8, 8),
+    new THREE.MeshBasicMaterial({ color:0x0099ff, transparent:true, opacity:.85 })
+  );
+  eng.position.z = 9;
+  shipGrp.add(eng);
+  const eLight = new THREE.PointLight(0x0077ff, 2.5, 50);
+  eLight.position.z = 9;
+  shipGrp.add(eLight);
+
+  const p = SYSTEMS[S.cur].pos;
+  shipGrp.position.set(p[0], p[1]+22, p[2]);
+  scene.add(shipGrp);
+}
+
+function buildLabels() {
+  const con = document.getElementById('labels');
+  labelEls = [];
+  SYSTEMS.forEach(sys => {
+    const d = document.createElement('div');
+    d.className = 'star-label';
+    d.innerHTML = `<div class="slabel-name">${sys.name}</div><div class="slabel-sub">${sys.sub}</div>`;
+    con.appendChild(d);
+    labelEls.push(d);
+  });
+}
+
+function updateLabels() {
+  SYSTEMS.forEach((sys, i) => {
+    const v = new THREE.Vector3(...sys.pos).project(camera);
+    const x = (v.x*.5+.5)*innerWidth;
+    const y = (v.y*-.5+.5)*innerHeight;
+    labelEls[i].style.left   = x + 'px';
+    labelEls[i].style.top    = y + 'px';
+    labelEls[i].style.transform = `translate(-50%, calc(-100% - ${sys.sz*1.4}px))`;
+    labelEls[i].style.display  = v.z > 1 ? 'none' : 'block';
+    labelEls[i].classList.toggle('cur', sys.id === S.cur);
+  });
+}
+
+// ─────────────────────────────────────────────
+//  TRAVEL
+// ─────────────────────────────────────────────
+
+function startTravel(toId) {
+  const fc = fuelCost(S.cur, toId);
+  if (S.fuel < fc) { toast('Not enough fuel!'); return; }
+  S.fuel -= fc;
+  S.traveling = true;
+  S.tFrom     = S.cur;
+  S.tTo       = toId;
+  S.tStart    = clock.getElapsedTime();
+  S.tDur      = 4 / engSpeed();
+
+  // Travel path line
+  if (travelLine) { scene.remove(travelLine); travelLine.geometry.dispose(); }
+  const pts = [new THREE.Vector3(...SYSTEMS[S.tFrom].pos), new THREE.Vector3(...SYSTEMS[S.tTo].pos)];
+  travelLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color:0x0055ff, transparent:true, opacity:.8 })
+  );
+  scene.add(travelLine);
+
+  document.getElementById('t-dest').textContent = 'Destination: ' + SYSTEMS[toId].name;
+  document.getElementById('travel-status').classList.add('vis');
+  closeModal();
+  updateUI();
+}
+
+function tickTravel(time) {
+  if (!S.traveling) return;
+  const elapsed = time - S.tStart;
+  const t = Math.min(1, elapsed / S.tDur);
+
+  document.getElementById('tbar').style.width = (t*100) + '%';
+
+  const from = SYSTEMS[S.tFrom].pos;
+  const to   = SYSTEMS[S.tTo].pos;
+  const arc  = Math.sin(t * Math.PI) * 60;
+  const pos  = [
+    from[0] + (to[0]-from[0])*t,
+    from[1] + (to[1]-from[1])*t + arc,
+    from[2] + (to[2]-from[2])*t,
+  ];
+  shipGrp.position.set(pos[0], pos[1]+22, pos[2]);
+
+  // Orient ship
+  if (t < 0.98) {
+    const t2 = Math.min(t+.02, 1);
+    const arc2 = Math.sin(t2*Math.PI)*60;
+    shipGrp.lookAt(
+      from[0]+(to[0]-from[0])*t2,
+      from[1]+(to[1]-from[1])*t2+arc2+22,
+      from[2]+(to[2]-from[2])*t2
+    );
+  }
+
+  if (t >= 1) {
+    S.traveling = false;
+    S.cur = S.tTo;
+    const p = SYSTEMS[S.cur].pos;
+    shipGrp.position.set(p[0], p[1]+22, p[2]);
+
+    if (travelLine) { scene.remove(travelLine); travelLine.geometry.dispose(); travelLine = null; }
+    document.getElementById('travel-status').classList.remove('vis');
+    onArrive(S.cur);
+    toast('Arrived at ' + SYSTEMS[S.cur].name);
+    updateUI();
+  }
+}
+
+// ─────────────────────────────────────────────
+//  ANIMATION
+// ─────────────────────────────────────────────
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // Pulse system spheres
+  sysMeshes.forEach((m, i) => m.scale.setScalar(1 + Math.sin(t*1.5+i*1.1)*.05));
+
+  // Rotate starfield
+  stars.rotation.y = t * .004;
+
+  // Ship
+  if (S.traveling) {
+    tickTravel(t);
+  } else {
+    const p = SYSTEMS[S.cur].pos;
+    const r = 28, spd = .38;
+    shipGrp.position.set(
+      p[0] + Math.cos(t*spd)*r,
+      p[1] + 18 + Math.sin(t*.28)*6,
+      p[2] + Math.sin(t*spd)*r
+    );
+    const nx = p[0] + Math.cos(t*spd+.1)*r;
+    const nz = p[2] + Math.sin(t*spd+.1)*r;
+    shipGrp.lookAt(nx, shipGrp.position.y, nz);
+  }
+
+  // Highlight current system
+  sysMeshes.forEach((m,i) => {
+    m.material.emissiveIntensity = i === S.cur ? .85 : .45;
+  });
+
+  updateLabels();
+  renderer.render(scene, camera);
+}
+
+// ─────────────────────────────────────────────
+//  INPUT
+// ─────────────────────────────────────────────
+
+function initInput() {
+  const c = document.getElementById('c');
+
+  c.addEventListener('mousedown', e => {
+    mDownX = e.clientX; mDownY = e.clientY;
+    dragActive = false;
+    const theta0 = camTheta, phi0 = camPhi;
+
+    function onMove(e) {
+      const dx = e.clientX - mDownX, dy = e.clientY - mDownY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragActive = true;
+      if (dragActive) {
+        camTheta = theta0 - dx * .005;
+        camPhi   = Math.max(.18, Math.min(Math.PI-.18, phi0 + dy*.005));
+        syncCamera();
+      }
+    }
+    function onUp() {
+      c.removeEventListener('mousemove', onMove);
+      c.removeEventListener('mouseup',   onUp);
+    }
+    c.addEventListener('mousemove', onMove);
+    c.addEventListener('mouseup',   onUp);
+  });
+
+  c.addEventListener('wheel', e => {
+    camR = Math.max(200, Math.min(850, camR + e.deltaY*.5));
+    syncCamera();
+  });
+
+  c.addEventListener('click', e => {
+    if (dragActive || S.traveling || S.won) return;
+    const mouse = new THREE.Vector2(
+      (e.clientX/innerWidth)*2-1,
+      -(e.clientY/innerHeight)*2+1
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(mouse, camera);
+    const hits = ray.intersectObjects(sysMeshes);
+    if (hits.length) {
+      const id = hits[0].object.userData.sysId;
+      id === S.cur ? openTradeModal() : openTravelModal(id);
+    }
+  });
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+}
+
+// ─────────────────────────────────────────────
+//  UI UPDATE
+// ─────────────────────────────────────────────
+
+function updateUI() {
+  document.getElementById('h-credits').textContent  = fmt(S.credits);
+  document.getElementById('h-cargo').textContent    = cargoUsed();
+  document.getElementById('h-cmax').textContent     = cargoMax();
+  document.getElementById('h-fuel').textContent     = Math.floor(S.fuel);
+  document.getElementById('h-loc').textContent      = SYSTEMS[S.cur].name;
+
+  const sys = SYSTEMS[S.cur];
+  document.getElementById('p-name').textContent = sys.name;
+  document.getElementById('p-sub').textContent  = sys.sub;
+  document.getElementById('p-tag').textContent  = 'Produces: ' + sys.specialty;
+
+  updateGoodsList();
+  updateTravelList();
+  updateBottomBar();
+}
+
+function updateGoodsList() {
+  const el = document.getElementById('goods-list');
+  el.innerHTML = '';
+  GOODS.forEach(g => {
+    const price = sysPrice(S.cur, g);
+    const base  = SYSTEMS[S.cur].bp[g];
+    const diff  = price - base;
+    const color = diff > 6 ? '#ee6644' : diff < -6 ? '#44ee88' : '#00cc88';
+    const arrow = diff > 6 ? ' ↑' : diff < -6 ? ' ↓' : '';
+    const qty   = S.cargo[g] ? ` <span class="good-qty">[${S.cargo[g]}]</span>` : '';
+    const row   = document.createElement('div');
+    row.className = 'good-row';
+    row.innerHTML = `<span class="good-name">${g}</span><span class="good-price" style="color:${color}">${price}cr${arrow}</span>${qty}`;
+    el.appendChild(row);
+  });
+}
+
+function updateTravelList() {
+  const el = document.getElementById('travel-list');
+  el.innerHTML = '';
+  SYSTEMS.forEach(sys => {
+    if (sys.id === S.cur) return;
+    const fc  = fuelCost(S.cur, sys.id);
+    const ok  = S.fuel >= fc && !S.traveling;
+    const div = document.createElement('div');
+    div.className = 'trav-item' + (ok ? '' : ' trav-disabled');
+    div.innerHTML = `
+      <div class="trav-name" style="color:${hexColor(sys.col)}">${sys.name}</div>
+      <div class="trav-meta"><span>${sys.sub}</span><span class="trav-fuel">⛽ ${fc}</span></div>`;
+    if (ok) div.addEventListener('click', () => openTravelModal(sys.id));
+    el.appendChild(div);
+  });
+}
+
+function updateBottomBar() {
+  ['cargo','engine','fuel','hull'].forEach(key => {
+    const lvl = S.upg[key];
+    document.getElementById(`u-${key}`).textContent = UPG[key].tiers[lvl].lbl;
+    const bars = document.getElementById(`ub-${key}`);
+    bars.innerHTML = '';
+    for (let i = 0; i < 4; i++) {
+      const b = document.createElement('div');
+      b.className = 'upg-bar' + (i <= lvl ? (lvl===3?' max':' on') : '');
+      bars.appendChild(b);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+//  MODALS
+// ─────────────────────────────────────────────
+
+function openModal(title, html) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-content').innerHTML = html;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+// TRAVEL MODAL
+function openTravelModal(toId) {
+  const sys = SYSTEMS[toId];
+  const fc  = fuelCost(S.cur, toId);
+  const ok  = S.fuel >= fc;
+
+  const goodRows = GOODS.map(g => {
+    const p   = sysPrice(toId, g);
+    const d   = p - sys.bp[g];
+    const col = d > 6 ? '#ee6644' : d < -6 ? '#44ee88' : '#7799bb';
+    const arr = d > 6 ? '↑' : d < -6 ? '↓' : '–';
+    return `<div class="good-row"><span class="good-name">${g}</span><span style="color:${col}">${arr} ${p}cr</span></div>`;
+  }).join('');
+
+  const html = `
+    <div style="text-align:center;margin-bottom:12px;">
+      <div style="color:${hexColor(sys.col)};font-size:17px;">${sys.name}</div>
+      <div style="color:#335577;font-size:11px;">${sys.sub}</div>
+    </div>
+    <div style="font-size:9px;color:#335577;letter-spacing:.5px;margin-bottom:4px;">DESTINATION PRICES</div>
+    ${goodRows}
+    <div class="stat-box" style="margin-top:10px;">
+      <div class="stat-row"><span class="stat-key">Fuel required</span><span style="color:${ok?'#cc8833':'#ee3344'}">⛽ ${fc} / ${Math.floor(S.fuel)}</span></div>
+      <div class="stat-row"><span class="stat-key">Travel time</span><span class="stat-val">${(4/engSpeed()).toFixed(1)}s</span></div>
+    </div>
+    <button class="btn full ${ok?'g':''}" onclick="startTravel(${toId})" ${ok?'':'disabled'}>${ok?'Launch':'Insufficient Fuel'}</button>`;
+
+  openModal('TRAVEL → ' + sys.name.toUpperCase(), html);
+}
+
+// TRADE MODAL
+function openTradeModal() { renderTradeModal(); }
+
+function renderTradeModal() {
+  const sys = SYSTEMS[S.cur];
+  const cu  = cargoUsed(), cm = cargoMax();
+
+  const rows = GOODS.map(g => {
+    const price  = sysPrice(S.cur, g);
+    const inCarg = S.cargo[g] || 0;
+    const canBuy = S.credits >= price && cu < cm;
+    const canSel = inCarg > 0;
+    const base   = sys.bp[g];
+    const diff   = price - base;
+    const pcol   = diff > 6 ? '#ee6644' : diff < -6 ? '#44ee88' : '#00cc88';
+    const sub    = inCarg ? `<div class="trade-sub">In cargo: ${inCarg}</div>` : '';
+    return `
+      <div class="trade-row">
+        <div><div class="trade-gname">${g}</div>${sub}</div>
+        <div class="trade-price" style="color:${pcol}">${price}cr</div>
+        <button class="btn trade-btn" onclick="doBuy('${g}')" ${canBuy?'':'disabled'}>Buy</button>
+        <button class="btn trade-btn r" onclick="doSell('${g}')" ${canSel?'':'disabled'}>Sell</button>
+      </div>`;
+  }).join('');
+
+  const html = `
+    <div class="stat-box">
+      <div class="stat-row"><span class="stat-key">Credits</span><span style="color:#00ccff">${fmt(S.credits)}</span></div>
+      <div class="stat-row"><span class="stat-key">Cargo</span><span style="color:#00ccff">${cu} / ${cm}</span></div>
+      <div class="stat-row"><span class="stat-key">Specialty</span><span style="color:#0099ee">${sys.specialty} (cheapest here)</span></div>
+    </div>
+    ${rows}
+    <button class="btn full r" onclick="doSellAll()" style="margin-top:6px;">Sell All Cargo</button>`;
+
+  openModal('TRADE — ' + sys.name.toUpperCase(), html);
+}
+
+function doBuy(good) {
+  if (tryBuy(good, 1)) toast(`Bought 1 ${good} for ${sysPrice(S.cur, good)}cr`);
+  updateUI(); renderTradeModal();
+}
+
+function doSell(good) {
+  const p = sysPrice(S.cur, good);
+  if (trySell(good, 1)) toast(`Sold 1 ${good} for ${p}cr`);
+  updateUI(); renderTradeModal();
+}
+
+function doSellAll() {
+  const entries = Object.entries(S.cargo);
+  if (!entries.length) { toast('No cargo to sell!'); return; }
+  let total = 0;
+  entries.forEach(([g, qty]) => {
+    const p = sysPrice(S.cur, g);
+    if (trySell(g, qty)) total += p * qty;
+  });
+  if (total) toast(`Sold all cargo for ${fmt(total)}cr`);
+  updateUI(); renderTradeModal();
+}
+
+// REFUEL MODAL
+function openRefuelModal() {
+  const sys     = SYSTEMS[S.cur];
+  const ppu     = sys.fuelPx;
+  const avail   = MAX_FUEL - S.fuel;
+  const fillCost= Math.ceil(avail * ppu);
+  const isFull  = avail <= 0;
+
+  const html = `
+    <div class="stat-box">
+      <div class="stat-row"><span class="stat-key">Fuel price</span><span style="color:#cc8833">${ppu} cr/unit</span></div>
+      <div class="stat-row"><span class="stat-key">Current fuel</span><span style="color:#00ccff">${Math.floor(S.fuel)} / ${MAX_FUEL}</span></div>
+      <div class="stat-row"><span class="stat-key">Fill cost</span><span style="color:#cc8833">${fillCost} cr</span></div>
+      <div class="stat-row"><span class="stat-key">Your credits</span><span style="color:#00ccff">${fmt(S.credits)}</span></div>
+    </div>
+    <button class="btn full g" onclick="doFillTank()" ${isFull?'disabled':''}>
+      ${isFull ? 'Tank is Full' : 'Fill Tank — ' + fillCost + ' cr'}
+    </button>
+    <hr class="divider">
+    <div style="font-size:10px;color:#335577;margin-bottom:6px;">Custom amount:</div>
+    <div style="display:flex;gap:6px;">
+      <input id="fuel-in" type="number" min="1" max="${Math.floor(avail)}" value="${Math.floor(avail/2)}"
+        style="flex:1;background:#070e22;border:1px solid #0e2a5a;color:#c0d8ff;padding:5px 8px;font-family:inherit;font-size:12px;border-radius:3px;">
+      <button class="btn" onclick="doCustomFuel()">Buy</button>
+    </div>`;
+
+  openModal('REFUEL — ' + sys.name.toUpperCase(), html);
+}
+
+function doFillTank() {
+  if (tryRefuel(MAX_FUEL)) toast('Tank filled!');
+  updateUI(); openRefuelModal();
+}
+
+function doCustomFuel() {
+  const n = parseInt(document.getElementById('fuel-in').value);
+  if (n > 0 && tryRefuel(n)) toast(`Bought ${Math.min(n, MAX_FUEL-S.fuel+n)} fuel units`);
+  updateUI(); openRefuelModal();
+}
+
+// UPGRADE MODAL
+function openUpgradeModal() {
+  const rows = Object.entries(UPG).map(([key, def]) => {
+    const lvl   = S.upg[key];
+    const tier  = def.tiers[lvl];
+    const maxed = lvl >= 3;
+    const next  = maxed ? null : def.tiers[lvl+1];
+    const afford= next && S.credits >= next.c;
+
+    let valDesc = '';
+    if (key === 'cargo')  valDesc = `Capacity: ${tier.v} units`;
+    if (key === 'engine') valDesc = `Speed: ${tier.v}x`;
+    if (key === 'fuel')   valDesc = `Efficiency: ${Math.round((1-tier.v)*100)}% fuel savings`;
+    if (key === 'hull')   valDesc = `Rating: ${'★'.repeat(tier.v)}${'☆'.repeat(4-tier.v)}`;
+
+    const right = maxed
+      ? `<span style="color:#ffaa00;font-size:11px;">MAXED ★</span>`
+      : `<div class="upg-cost">${fmt(next.c)} cr</div>
+         <button class="btn ${afford?'g':''}" onclick="doUpgrade('${key}')" ${afford?'':'disabled'} style="padding:3px 14px;margin-top:3px;">Upgrade</button>`;
+
+    return `
+      <div class="upg-row">
+        <div>
+          <div class="upg-row-name">${def.name}</div>
+          <div class="upg-row-desc">${tier.lbl} — ${valDesc}</div>
+        </div>
+        <div style="text-align:right">${right}</div>
+      </div>`;
+  }).join('');
+
+  const html = `
+    <div class="stat-box">
+      <div class="stat-row"><span class="stat-key">Available credits</span><span style="color:#00ccff">${fmt(S.credits)}</span></div>
+    </div>
+    ${rows}`;
+
+  openModal('SHIP UPGRADES', html);
+}
+
+function doUpgrade(key) {
+  if (tryUpgrade(key)) { updateUI(); openUpgradeModal(); }
+}
+
+// WIN
+function showWin() {
+  document.getElementById('w-credits').textContent = fmt(S.credits);
+  document.getElementById('win-screen').classList.remove('hidden');
+}
+
+// ─────────────────────────────────────────────
+//  TOAST
+// ─────────────────────────────────────────────
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ─────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────
+
+initState();
+initThree();
+initInput();
+updateUI();
+animate();
+</script>
+</body>
+</html>

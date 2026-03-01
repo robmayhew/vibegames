@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOID TRADER</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Courier New', Courier, monospace;
+      color: #33ff66;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* ── HUD ─────────────────────────────────────────────── */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #hud-top {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, transparent 100%);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    #hud-top span { text-shadow: 0 0 8px #33ff66; }
+
+    #reticle {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 18px;
+      color: rgba(51,255,102,0.6);
+      text-shadow: 0 0 6px #33ff66;
+      line-height: 1;
+    }
+
+    #hud-bottom {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 100%);
+    }
+
+    #hud-bottom-left, #hud-bottom-right {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    #hud-bottom-right { align-items: flex-end; }
+
+    #proximity-prompt {
+      font-size: 14px;
+      color: #ffcc00;
+      text-shadow: 0 0 10px #ffcc00;
+      animation: blink 1.2s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    #scan-lines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.08) 3px,
+        rgba(0,0,0,0.08) 4px
+      );
+    }
+
+    /* ── FLASH OVERLAY ───────────────────────────────────── */
+    #flash {
+      position: fixed;
+      inset: 0;
+      background: #aaff44;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 50;
+      transition: opacity 0s;
+    }
+
+    /* ── STATION MODAL ───────────────────────────────────── */
+    #station-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.92);
+      z-index: 100;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    #station-modal.active { display: flex; }
+
+    .modal-header {
+      padding: 20px 32px 10px;
+      border-bottom: 1px solid #1a4a1a;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h1 {
+      font-size: 20px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      text-shadow: 0 0 12px #33ff66;
+    }
+
+    .modal-header .subtitle {
+      font-size: 11px;
+      color: #558855;
+      letter-spacing: 0.15em;
+    }
+
+    .modal-body {
+      display: flex;
+      flex: 1;
+      padding: 20px 32px;
+      gap: 32px;
+    }
+
+    .modal-panel {
+      flex: 1;
+      border: 1px solid #1a4a1a;
+      padding: 16px;
+    }
+
+    .modal-panel h2 {
+      font-size: 13px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #558855;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #1a4a1a;
+    }
+
+    .trade-row {
+      display: grid;
+      grid-template-columns: 1fr 80px 80px 80px 80px;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid #0d2b0d;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+    }
+
+    .trade-row .good-name { text-transform: uppercase; }
+    .trade-row .price { text-align: right; }
+    .trade-row .qty { text-align: center; color: #ffcc00; }
+
+    .btn {
+      background: transparent;
+      border: 1px solid #33ff66;
+      color: #33ff66;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: rgba(51,255,102,0.15); }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn.danger { border-color: #ff4444; color: #ff4444; }
+    .btn.danger:hover { background: rgba(255,68,68,0.15); }
+    .btn.highlight { border-color: #ffcc00; color: #ffcc00; }
+    .btn.highlight:hover { background: rgba(255,204,0,0.15); }
+
+    .upgrade-row {
+      display: grid;
+      grid-template-columns: 1fr 100px 100px;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #0d2b0d;
+      font-size: 12px;
+    }
+
+    .upgrade-tier {
+      display: flex;
+      gap: 4px;
+    }
+
+    .tier-pip {
+      width: 10px; height: 10px;
+      border: 1px solid #33ff66;
+      display: inline-block;
+    }
+
+    .tier-pip.filled { background: #33ff66; box-shadow: 0 0 4px #33ff66; }
+
+    .modal-footer {
+      padding: 14px 32px;
+      border-top: 1px solid #1a4a1a;
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    /* ── STAR MAP MODAL ──────────────────────────────────── */
+    #starmap-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.95);
+      z-index: 100;
+      flex-direction: column;
+    }
+
+    #starmap-modal.active { display: flex; }
+
+    #starmap-canvas-wrap {
+      flex: 1;
+      position: relative;
+    }
+
+    #starmap-svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    #starmap-info {
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-shadow: 0 0 8px #33ff66;
+    }
+
+    /* ── WIN SCREEN ──────────────────────────────────────── */
+    #win-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.97);
+      z-index: 200;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #win-screen.active { display: flex; }
+
+    #win-screen h1 {
+      font-size: 36px;
+      letter-spacing: 0.3em;
+      text-shadow: 0 0 30px #33ff66;
+      margin-bottom: 20px;
+    }
+
+    #win-screen p {
+      font-size: 14px;
+      color: #558855;
+      letter-spacing: 0.15em;
+      line-height: 2;
+    }
+
+    /* ── CLICK-TO-START ──────────────────────────────────── */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 150;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    #start-overlay h1 {
+      font-size: 42px;
+      letter-spacing: 0.4em;
+      text-shadow: 0 0 40px #33ff66;
+      margin-bottom: 12px;
+    }
+
+    #start-overlay .tagline {
+      font-size: 12px;
+      color: #558855;
+      letter-spacing: 0.25em;
+      margin-bottom: 48px;
+    }
+
+    #start-overlay .instructions {
+      font-size: 11px;
+      color: #446644;
+      letter-spacing: 0.12em;
+      line-height: 2.2;
+    }
+
+    #start-overlay .click-prompt {
+      font-size: 13px;
+      color: #ffcc00;
+      letter-spacing: 0.2em;
+      margin-top: 40px;
+      animation: blink 1.2s step-end infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+  <div id="scan-lines"></div>
+  <div id="flash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-top">
+      <span id="hud-credits">CR: 500</span>
+      <span id="hud-system">ARCTURUS PRIME</span>
+      <span id="hud-cargo">CARGO: 0/10 &nbsp;|&nbsp; FUEL: 100</span>
+    </div>
+    <div id="reticle">&#9547;</div>
+    <div id="hud-bottom">
+      <div id="hud-bottom-left">
+        <span id="hud-system-detail">SYSTEM: ARCTURUS PRIME</span>
+        <span id="proximity-prompt"></span>
+      </div>
+      <div id="hud-bottom-right">
+        <span id="hud-speed">SPD: 0</span>
+        <span id="hud-status">FREE FLIGHT</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Station Modal -->
+  <div id="station-modal">
+    <div class="modal-header">
+      <div>
+        <h1 id="station-name">STATION DOCKING BAY</h1>
+        <div class="subtitle" id="station-system-label">SYSTEM: —</div>
+      </div>
+      <div id="station-credits-display" style="font-size:18px; text-shadow:0 0 10px #33ff66;"></div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-panel" id="trade-panel">
+        <h2>Commodity Exchange</h2>
+        <div id="trade-rows"></div>
+      </div>
+      <div class="modal-panel" id="upgrade-panel">
+        <h2>Ship Upgrades</h2>
+        <div id="upgrade-rows"></div>
+        <div style="margin-top:16px; font-size:11px; color:#446644; letter-spacing:0.1em; line-height:1.8;" id="cargo-detail"></div>
+      </div>
+      <div class="modal-panel" id="fuel-panel" style="flex:0 0 200px;">
+        <h2>Fuel Depot</h2>
+        <div id="fuel-detail" style="font-size:12px; letter-spacing:0.08em; margin-bottom:14px;"></div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn" id="buy-fuel-10">BUY 10 UNITS — 50 CR</button>
+          <button class="btn" id="buy-fuel-50">BUY 50 UNITS — 200 CR</button>
+          <button class="btn" id="buy-fuel-max">FILL TANK</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn highlight" id="undock-btn">[ F ] UNDOCK</button>
+    </div>
+  </div>
+
+  <!-- Star Map Modal -->
+  <div id="starmap-modal">
+    <div class="modal-header">
+      <div>
+        <h1>NAVIGATION CHART</h1>
+        <div class="subtitle">SELECT DESTINATION — PRESS M TO CLOSE</div>
+      </div>
+      <div id="starmap-fuel-display" style="font-size:13px; color:#ffcc00; letter-spacing:0.12em;"></div>
+    </div>
+    <div id="starmap-canvas-wrap">
+      <svg id="starmap-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="starmap-info"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" id="starmap-close-btn">[ M ] CLOSE</button>
+      <button class="btn highlight" id="warp-confirm-btn" disabled>ENGAGE WARP</button>
+    </div>
+  </div>
+
+  <!-- Win Screen -->
+  <div id="win-screen">
+    <h1>SHIP FULLY UPGRADED</h1>
+    <p>
+      ALL SYSTEMS NOMINAL.<br>
+      YOU HAVE ACHIEVED PEAK VESSEL CONFIGURATION.<br>
+      THE VOID HOLDS NO MORE SECRETS FOR YOU.<br><br>
+      <span style="color:#ffcc00; text-shadow:0 0 12px #ffcc00;">MISSION COMPLETE</span>
+    </p>
+  </div>
+
+  <!-- Start Overlay -->
+  <div id="start-overlay">
+    <h1>VOID TRADER</h1>
+    <div class="tagline">A SPACE TRADING GAME</div>
+    <div class="instructions">
+      MOUSE — AIM &nbsp;|&nbsp; W/S — THRUST &nbsp;|&nbsp; A/D — STRAFE &nbsp;|&nbsp; Q/E — ROLL<br>
+      F — DOCK / UNDOCK &nbsp;|&nbsp; M — STAR MAP (AT WARP BEACON)<br>
+      TRADE GOODS. UPGRADE YOUR SHIP. SURVIVE THE VOID.
+    </div>
+    <div class="click-prompt">[ CLICK TO BEGIN ]</div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="dist/game.js"></script>
+</body>
+</html>

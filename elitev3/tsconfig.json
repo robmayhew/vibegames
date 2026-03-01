@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES6",
+    "module": "none",
+    "outFile": "dist/game.js",
+    "strict": false,
+    "lib": ["ES6", "DOM"],
+    "removeComments": false
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Trader</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  color: #0ff;
+  user-select: none;
+}
+
+#canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+/* ── HUD ── */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hud-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 24px;
+  background: linear-gradient(to bottom, rgba(0,10,30,.85) 0%, transparent 100%);
+}
+
+.hud-stat {
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #6af;
+}
+.hud-stat span { color: #fff; font-weight: bold; }
+
+#reticle {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 24px; height: 24px;
+  opacity: 0.75;
+}
+#reticle::before {
+  content: '';
+  position: absolute;
+  width: 100%; height: 1px;
+  background: rgba(0,255,220,.9);
+  top: 50%; left: 0;
+}
+#reticle::after {
+  content: '';
+  position: absolute;
+  width: 1px; height: 100%;
+  background: rgba(0,255,220,.9);
+  left: 50%; top: 0;
+}
+.reticle-center {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 3px; height: 3px;
+  background: rgba(0,255,220,1);
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+}
+
+#hud-bottom-left {
+  position: absolute;
+  bottom: 24px; left: 24px;
+}
+#hud-bottom-right {
+  position: absolute;
+  bottom: 24px; right: 24px;
+  text-align: right;
+}
+
+#system-name {
+  font-size: 15px;
+  color: #8bf;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  text-shadow: 0 0 10px #4af;
+}
+
+.prompt {
+  display: none;
+  font-size: 12px;
+  padding: 5px 10px;
+  margin-top: 5px;
+  border: 1px solid rgba(0,220,255,.45);
+  background: rgba(0,15,35,.75);
+  letter-spacing: 1px;
+}
+.prompt.show { display: block; }
+.prompt .key { color: #ff0; }
+
+.hud-data {
+  font-size: 11px;
+  color: #568;
+  letter-spacing: 1px;
+  margin-top: 3px;
+}
+.hud-data span { color: #8af; }
+
+/* ── Warp overlay ── */
+#warp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center,
+    rgba(255,255,255,1) 0%,
+    rgba(140,200,255,1) 30%,
+    rgba(20,80,200,1) 65%,
+    rgba(0,0,40,0) 100%);
+}
+
+#warp-shockwave {
+  position: fixed;
+  top: 50%; left: 50%;
+  width: 10px; height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  border: 3px solid rgba(80,200,255,.9);
+  z-index: 91;
+  pointer-events: none;
+  opacity: 0;
+}
+#warp-shockwave.active {
+  animation: shockwave .7s ease-out forwards;
+}
+@keyframes shockwave {
+  0%   { transform: scale(1);   opacity: .9; }
+  100% { transform: scale(250); opacity: 0;  }
+}
+
+/* ── Docked banner ── */
+#docked-banner {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 40;
+  background: rgba(0,10,30,.95);
+  border-bottom: 1px solid rgba(0,175,255,.5);
+  padding: 10px 24px;
+  display: none;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: all;
+}
+#docked-banner.show { display: flex; }
+#docked-banner span { font-size: 13px; letter-spacing: 2px; color: #8df; }
+.btn-undock {
+  background: transparent;
+  border: 1px solid #f90;
+  color: #f90;
+  padding: 5px 18px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.btn-undock:hover { background: #f90; color: #000; }
+
+/* ── Modals ── */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,10,.88);
+}
+.modal.show { display: flex; }
+
+.panel {
+  background: #00101e;
+  border: 1px solid rgba(0,175,255,.5);
+  border-radius: 3px;
+  padding: 24px;
+  width: 680px;
+  max-width: 95vw;
+  max-height: 85vh;
+  overflow-y: auto;
+  color: #cdf;
+}
+.panel h2 {
+  font-size: 16px;
+  letter-spacing: 4px;
+  color: #0ff;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(0,175,255,.35);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.modal-close {
+  background: transparent;
+  border: 1px solid rgba(255,80,80,.6);
+  color: rgba(255,80,80,.8);
+  padding: 3px 12px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.modal-close:hover { background: rgba(255,80,80,.2); }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+.tab-btn {
+  background: transparent;
+  border: 1px solid rgba(0,175,255,.4);
+  color: rgba(0,175,255,.7);
+  padding: 6px 16px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.tab-btn.active { background: rgba(0,175,255,.2); color: #0ff; border-color: #0af; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(0,175,255,.3);
+  color: #0af;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+td { padding: 7px 8px; border-bottom: 1px solid rgba(0,175,255,.1); }
+tr:hover td { background: rgba(0,175,255,.07); }
+
+.btn {
+  background: transparent;
+  border: 1px solid #0af;
+  color: #0af;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.btn:hover { background: rgba(0,175,255,.2); }
+.btn:disabled { opacity: .3; cursor: not-allowed; }
+.btn-sell { border-color: #f80; color: #f80; }
+.btn-sell:hover { background: rgba(255,140,0,.2); }
+.btn-upgrade { border-color: #8f4; color: #8f4; }
+.btn-upgrade:hover { background: rgba(130,255,70,.15); }
+
+/* Upgrade rows */
+.upg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(0,175,255,.12);
+}
+.upg-label { width: 160px; font-size: 12px; color: #8df; }
+.upg-desc { flex: 1; font-size: 11px; color: #568; }
+.pips { display: flex; gap: 3px; }
+.pip {
+  width: 14px; height: 14px;
+  border: 1px solid rgba(0,175,255,.5);
+  border-radius: 2px;
+}
+.pip.on { background: #0af; border-color: #0af; }
+
+/* Star map */
+#starmap-panel { width: 560px; }
+#starmap-svg {
+  width: 100%; height: 280px;
+  background: rgba(0,0,20,.8);
+  border: 1px solid rgba(0,175,255,.2);
+  border-radius: 2px;
+  display: block;
+}
+.snode { cursor: pointer; }
+.snode text { font-family: 'Courier New'; fill: #7be; font-size: 10px; }
+#warp-info { margin-top: 10px; font-size: 12px; color: #fa0; min-height: 18px; }
+#btn-confirm-warp { display: none; margin-top: 10px; }
+
+/* Notification */
+#notif {
+  position: fixed;
+  top: 56px; left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,15,35,.95);
+  border: 1px solid rgba(0,175,255,.5);
+  padding: 7px 20px;
+  font-size: 12px;
+  color: #0ff;
+  letter-spacing: 1px;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s;
+  white-space: nowrap;
+}
+#notif.show { opacity: 1; }
+
+/* Start screen */
+#start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, #000820 0%, #000 100%);
+}
+#start-screen h1 {
+  font-size: 44px;
+  letter-spacing: 10px;
+  color: #0ff;
+  text-shadow: 0 0 40px #08f;
+  margin-bottom: 8px;
+}
+#start-screen .sub {
+  font-size: 13px;
+  color: #568;
+  letter-spacing: 3px;
+  margin-bottom: 32px;
+}
+.ctrl-hint { font-size: 12px; color: #345; letter-spacing: 1px; line-height: 2.2; text-align: center; margin-bottom: 28px; }
+.ctrl-hint .k { color: #6af; }
+#btn-launch {
+  background: transparent;
+  border: 1px solid #0ff;
+  color: #0ff;
+  padding: 12px 40px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  letter-spacing: 4px;
+  transition: background .2s;
+}
+#btn-launch:hover { background: rgba(0,255,255,.1); }
+
+/* Win screen */
+#win-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,10,.96);
+}
+#win-screen.show { display: flex; }
+#win-screen h1 { font-size: 48px; letter-spacing: 10px; color: #ff0; text-shadow: 0 0 40px #fa0; }
+#win-screen p { margin-top: 16px; font-size: 14px; color: #8af; letter-spacing: 2px; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: #000a18; }
+::-webkit-scrollbar-thumb { background: #0af; border-radius: 3px; }
+
+/* Pointer-lock hint */
+#lock-hint {
+  position: fixed;
+  bottom: 80px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #334;
+  letter-spacing: 1px;
+  pointer-events: none;
+  transition: opacity .4s;
+}
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- Start screen -->
+<div id="start-screen">
+  <h1>SPACE TRADER</h1>
+  <div class="sub">Captain your ship. Trade. Upgrade. Conquer the stars.</div>
+  <div class="ctrl-hint">
+    <span class="k">MOUSE</span> — Look &nbsp;|&nbsp; <span class="k">WASD</span> — Thrust &amp; Strafe<br>
+    <span class="k">F</span> — Dock / Undock &nbsp;|&nbsp; <span class="k">M</span> — Star Map (at beacon)<br>
+    <span class="k">Q / E</span> — Roll
+  </div>
+  <button id="btn-launch">LAUNCH</button>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hud-top">
+    <div class="hud-stat">CR <span id="h-credits">500</span></div>
+    <div class="hud-stat">CARGO <span id="h-cargo">0</span>/<span id="h-cargo-max">10</span></div>
+    <div class="hud-stat">FUEL <span id="h-fuel">100</span>%</div>
+  </div>
+
+  <div id="reticle"><div class="reticle-center"></div></div>
+
+  <div id="hud-bottom-left">
+    <div id="system-name">SOL PRIME</div>
+    <div id="prompt-dock"  class="prompt">DOCK <span class="key">[F]</span></div>
+    <div id="prompt-warp"  class="prompt">WARP READY <span class="key">[M]</span></div>
+    <div id="prompt-lock"  class="prompt" style="border-color:rgba(255,200,0,.4)">CLICK TO CAPTURE MOUSE</div>
+  </div>
+
+  <div id="hud-bottom-right">
+    <div class="hud-data">SPD <span id="h-speed">0</span></div>
+    <div class="hud-data">HDG <span id="h-hdg">000</span></div>
+  </div>
+</div>
+
+<div id="lock-hint">Click the screen to capture mouse</div>
+
+<!-- Docked banner -->
+<div id="docked-banner">
+  <span>DOCKED — <span id="docked-sys"></span></span>
+  <button class="btn-undock" id="btn-undock-banner">UNDOCK [F]</button>
+</div>
+
+<!-- Warp FX -->
+<div id="warp-overlay"></div>
+<div id="warp-shockwave"></div>
+
+<!-- Notification -->
+<div id="notif"></div>
+
+<!-- Station Modal -->
+<div id="station-modal" class="modal">
+  <div class="panel">
+    <h2><span id="s-title">SOL PRIME STATION</span><button class="modal-close" id="btn-undock-modal">UNDOCK [F]</button></h2>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="trade">MARKET</button>
+      <button class="tab-btn" data-tab="cargo">CARGO HOLD</button>
+      <button class="tab-btn" data-tab="upgrades">UPGRADES</button>
+    </div>
+    <div id="tab-trade" class="tab-content active">
+      <table>
+        <thead><tr><th>COMMODITY</th><th>PRICE</th><th>TREND</th><th>BUY</th></tr></thead>
+        <tbody id="buy-table"></tbody>
+      </table>
+    </div>
+    <div id="tab-cargo" class="tab-content">
+      <table>
+        <thead><tr><th>COMMODITY</th><th>QTY</th><th>BOUGHT AT</th><th>SELL NOW</th><th>PROFIT</th><th></th></tr></thead>
+        <tbody id="sell-table"></tbody>
+      </table>
+    </div>
+    <div id="tab-upgrades" class="tab-content">
+      <div id="upg-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Star Map Modal -->
+<div id="starmap-modal" class="modal">
+  <div class="panel" id="starmap-panel">
+    <h2><span>STAR MAP</span><button class="modal-close" id="btn-close-map">CLOSE [M]</button></h2>
+    <svg id="starmap-svg" viewBox="0 0 520 280"></svg>
+    <div id="warp-info"></div>
+    <button class="btn btn-upgrade" id="btn-confirm-warp">INITIATE WARP</button>
+  </div>
+</div>
+
+<!-- Win Screen -->
+<div id="win-screen">
+  <h1>VICTORY</h1>
+  <p>All systems at maximum. You command the finest ship in the galaxy.</p>
+  <p style="margin-top:12px;color:#ff0">Final Credits: <span id="win-cr"></span></p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// ════════════════════════════════════════════════
+// GAME STATE
+// ════════════════════════════════════════════════
+const GS = {
+  credits: 500,
+  fuel:    100,
+  cargo:   [],          // { good, qty, paidPer, fromSys }
+  sysIdx:  0,
+  docked:  false,
+  warping: false,
+  warpTarget: -1,
+  upgrades: { cargo: 1, engine: 1, fuel: 1, hull: 1 },
+
+  maxCargo()    { return [10, 20, 35, 50][this.upgrades.cargo  - 1]; },
+  cargoTotal()  { return this.cargo.reduce((s, c) => s + c.qty, 0); },
+  flightSpeed() { return [18, 28, 40, 58][this.upgrades.engine - 1]; },
+  jumpCost()    { return [20, 15, 10,  5][this.upgrades.fuel   - 1]; },
+};
+
+// ════════════════════════════════════════════════
+// ECONOMY
+// ════════════════════════════════════════════════
+const GOODS = ['Food','Metals','Technology','Medicine','Fuel Cells','Luxury Goods'];
+
+const SYSTEMS = [
+  { name:'Sol Prime',   starCol:0xFFEE88, stnCol:0x3366cc, beaconCol:0x44aaff, mapPos:{x:140,y:140},
+    base:{ Food:90, Metals:80, Technology:50, Medicine:110, 'Fuel Cells':65, 'Luxury Goods':130 } },
+  { name:'Kethara',     starCol:0xFF8833, stnCol:0xaa5500, beaconCol:0xff9944, mapPos:{x:360,y:90},
+    base:{ Food:65, Metals:30, Technology:115, Medicine:100, 'Fuel Cells':45, 'Luxury Goods':145 } },
+  { name:'Verdant',     starCol:0x77FFAA, stnCol:0x228844, beaconCol:0x44ff88, mapPos:{x:90,y:230},
+    base:{ Food:20, Metals:95, Technology:105, Medicine:60, 'Fuel Cells':75, 'Luxury Goods':120 } },
+  { name:'Nexus Hub',   starCol:0xDDDDFF, stnCol:0x7777bb, beaconCol:0xaaaaff, mapPos:{x:270,y:65},
+    base:{ Food:50, Metals:55, Technology:75, Medicine:95, 'Fuel Cells':55, 'Luxury Goods':110 } },
+  { name:'Rimora',      starCol:0xBB66FF, stnCol:0x882299, beaconCol:0xcc55ff, mapPos:{x:430,y:210},
+    base:{ Food:70, Metals:90, Technology:95, Medicine:30, 'Fuel Cells':65, 'Luxury Goods':80  } },
+  { name:'Ignis',       starCol:0xFF4422, stnCol:0xcc2200, beaconCol:0xff6600, mapPos:{x:210,y:250},
+    base:{ Food:75, Metals:60, Technology:90, Medicine:105,'Fuel Cells':20, 'Luxury Goods':125 } },
+];
+
+// Live supply per system per good (100 = normal)
+SYSTEMS.forEach(s => { s.supply = {}; GOODS.forEach(g => s.supply[g] = 100); });
+
+function price(sysIdx, good) {
+  const base = SYSTEMS[sysIdx].base[good];
+  const sup  = Math.max(SYSTEMS[sysIdx].supply[good], 10);
+  return Math.max(1, Math.round(base * (100 / sup)));
+}
+
+function tryBuy(sysIdx, good, qty) {
+  const p = price(sysIdx, good);
+  const total = p * qty;
+  if (GS.credits < total)              return notify('Not enough credits');
+  if (GS.cargoTotal() + qty > GS.maxCargo()) return notify('Cargo hold full');
+  GS.credits -= total;
+  const existing = GS.cargo.find(c => c.good === good && c.fromSys === sysIdx);
+  if (existing) existing.qty += qty;
+  else GS.cargo.push({ good, qty, paidPer: p, fromSys: sysIdx });
+  SYSTEMS[sysIdx].supply[good] = Math.max(10, SYSTEMS[sysIdx].supply[good] - qty * 3);
+  notify(`Bought ${qty}× ${good} @ ${p} cr`);
+  refreshHUD();
+  refreshStationPanel();
+}
+
+function trySell(idx) {
+  const item = GS.cargo[idx];
+  if (!item) return;
+  const p    = price(GS.sysIdx, item.good);
+  const rev  = p * item.qty;
+  const prof = (p - item.paidPer) * item.qty;
+  GS.credits += rev;
+  SYSTEMS[GS.sysIdx].supply[item.good] = Math.min(200, SYSTEMS[GS.sysIdx].supply[item.good] + item.qty * 2);
+  GS.cargo.splice(idx, 1);
+  notify(`Sold ${item.qty}× ${item.good} @ ${p} cr  (profit ${prof >= 0 ? '+' : ''}${prof} cr)`);
+  refreshHUD();
+  refreshStationPanel();
+}
+
+function recoverSupply() {
+  SYSTEMS.forEach(s => GOODS.forEach(g => {
+    s.supply[g] += (100 - s.supply[g]) * 0.15;
+  }));
+}
+
+// ════════════════════════════════════════════════
+// UPGRADES
+// ════════════════════════════════════════════════
+const UPG_DEFS = [
+  { key:'cargo',  label:'Cargo Hold',      costs:[0,800,2000,5000],  descs:['10 units','20 units','35 units','50 units'] },
+  { key:'engine', label:'Engine Speed',    costs:[0,600,1500,3500],  descs:['Standard','Improved','Rapid','Afterburner'] },
+  { key:'fuel',   label:'Fuel Efficiency', costs:[0,500,1200,2800],  descs:['20% / jump','15% / jump','10% / jump','5% / jump'] },
+  { key:'hull',   label:'Hull Durability', costs:[0,400,1000,2500],  descs:['Basic','Reinforced','Heavy Armor','Titan Plating'] },
+];
+
+function tryUpgrade(key) {
+  const def  = UPG_DEFS.find(d => d.key === key);
+  const tier = GS.upgrades[key];
+  if (tier >= 4)              return notify('Already at max tier');
+  const cost = def.costs[tier];
+  if (GS.credits < cost)      return notify('Not enough credits');
+  GS.credits -= cost;
+  GS.upgrades[key]++;
+  notify(`${def.label} upgraded to tier ${GS.upgrades[key]}`);
+  checkWin();
+  refreshHUD();
+  refreshStationPanel();
+}
+
+function checkWin() {
+  const u = GS.upgrades;
+  if (u.cargo >= 4 && u.engine >= 4 && u.fuel >= 4 && u.hull >= 4) {
+    document.getElementById('win-cr').textContent = GS.credits;
+    document.getElementById('win-screen').classList.add('show');
+  }
+}
+
+// expose for inline onclick
+window.tryBuy  = tryBuy;
+window.trySell = trySell;
+window.tryUpgrade = tryUpgrade;
+
+// ════════════════════════════════════════════════
+// THREE.JS RENDERER
+// ════════════════════════════════════════════════
+let scene, camera, renderer;
+const sysObjs = {};  // index → { group, station, beacon, beaconGlow, beaconLight, dockRing }
+let elapsedTime = 0;
+const clock = new THREE.Clock();
+
+const STATION_POS = new THREE.Vector3(0, 0, 0);
+const BEACON_POS  = new THREE.Vector3(380, 0, 0);
+const DOCK_RANGE  = 55;
+const WARP_RANGE  = 65;
+
+function initRenderer() {
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x000008, 0.00015);
+
+  camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 12000);
+  camera.position.set(0, 5, 60);
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  // Starfield
+  const stGeo = new THREE.BufferGeometry();
+  const stPos = new Float32Array(2200 * 3);
+  for (let i = 0; i < stPos.length; i++) stPos[i] = (Math.random() - .5) * 9000;
+  stGeo.setAttribute('position', new THREE.BufferAttribute(stPos, 3));
+  scene.add(new THREE.Points(stGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: true })));
+
+  scene.add(new THREE.AmbientLight(0x112233, 0.9));
+
+  SYSTEMS.forEach((_, i) => buildSystem(i));
+  loadSystem(0);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+
+function buildSystem(idx) {
+  const sys = SYSTEMS[idx];
+  const grp = new THREE.Group();
+
+  // Sun
+  const sunMat = new THREE.MeshBasicMaterial({ color: sys.starCol });
+  const sun    = new THREE.Mesh(new THREE.SphereGeometry(110, 20, 20), sunMat);
+  sun.position.set(0, 0, -3200);
+  grp.add(sun);
+
+  const sunGlowMat = new THREE.MeshBasicMaterial({ color: sys.starCol, transparent: true, opacity: .12 });
+  const sunGlow    = new THREE.Mesh(new THREE.SphereGeometry(200, 20, 20), sunGlowMat);
+  sunGlow.position.copy(sun.position);
+  grp.add(sunGlow);
+
+  const sunLight = new THREE.PointLight(sys.starCol, 0.6, 8000);
+  sunLight.position.copy(sun.position);
+  grp.add(sunLight);
+
+  // Station — torus ring + central hub
+  const stnMat = new THREE.MeshPhongMaterial({ color: sys.stnCol, emissive: sys.stnCol, emissiveIntensity: .35, shininess: 60 });
+  const torus  = new THREE.Mesh(new THREE.TorusGeometry(20, 4.5, 10, 28), stnMat);
+  torus.rotation.x = Math.PI / 2;
+  grp.add(torus);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 14, 8), stnMat);
+  grp.add(hub);
+
+  // Spoke arms
+  for (let a = 0; a < 4; a++) {
+    const spoke = new THREE.Mesh(
+      new THREE.CylinderGeometry(.8, .8, 20, 4),
+      new THREE.MeshPhongMaterial({ color: sys.stnCol, emissive: sys.stnCol, emissiveIntensity: .2 })
+    );
+    spoke.rotation.z = Math.PI / 2;
+    spoke.rotation.y = (a / 4) * Math.PI * 2;
+    spoke.position.set(Math.sin((a / 4) * Math.PI * 2) * 10, 0, Math.cos((a / 4) * Math.PI * 2) * 10);
+    grp.add(spoke);
+  }
+
+  // Docking port ring (glowing cyan ring facing +Z)
+  const dockRing = new THREE.Mesh(
+    new THREE.RingGeometry(6, 9, 20),
+    new THREE.MeshBasicMaterial({ color: 0x00ffee, side: THREE.DoubleSide, transparent: true, opacity: .85 })
+  );
+  dockRing.position.set(0, 0, 24);
+  grp.add(dockRing);
+
+  const dockLight = new THREE.PointLight(0x00eeff, 2, 80);
+  dockLight.position.set(0, 0, 20);
+  grp.add(dockLight);
+
+  // Warp beacon — dual octahedra
+  const beaconMat  = new THREE.MeshBasicMaterial({ color: sys.beaconCol, wireframe: true });
+  const beacon     = new THREE.Mesh(new THREE.OctahedronGeometry(7, 0), beaconMat);
+  beacon.position.copy(BEACON_POS);
+  grp.add(beacon);
+
+  const beacon2    = new THREE.Mesh(new THREE.OctahedronGeometry(4.5, 0),
+    new THREE.MeshBasicMaterial({ color: sys.beaconCol }));
+  beacon2.position.copy(BEACON_POS);
+  grp.add(beacon2);
+
+  const beaconGlowMat = new THREE.MeshBasicMaterial({ color: sys.beaconCol, transparent: true, opacity: .15 });
+  const beaconGlow    = new THREE.Mesh(new THREE.SphereGeometry(18, 10, 10), beaconGlowMat);
+  beaconGlow.position.copy(BEACON_POS);
+  grp.add(beaconGlow);
+
+  const beaconLight = new THREE.PointLight(sys.beaconCol, 2.5, 250);
+  beaconLight.position.copy(BEACON_POS);
+  grp.add(beaconLight);
+
+  grp.visible = false;
+  scene.add(grp);
+
+  sysObjs[idx] = { group: grp, torus, dockRing, beacon, beacon2, beaconGlow, beaconLight };
+}
+
+function loadSystem(idx) {
+  Object.values(sysObjs).forEach(o => o.group.visible = false);
+  sysObjs[idx].group.visible = true;
+  document.getElementById('system-name').textContent = SYSTEMS[idx].name.toUpperCase();
+}
+
+// ════════════════════════════════════════════════
+// FLIGHT CONTROLS
+// ════════════════════════════════════════════════
+const keys   = {};
+let yaw      = 0;
+let pitch    = 0;
+let locked   = false;
+const MOUSE_SENS = 0.0018;
+
+function initControls() {
+  document.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'KeyF') handleF();
+    if (e.code === 'KeyM') handleM();
+  });
+  document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  document.addEventListener('mousemove', e => {
+    if (!locked || GS.docked || anyModalOpen()) return;
+    yaw   -= e.movementX * MOUSE_SENS;
+    pitch -= e.movementY * MOUSE_SENS;
+    pitch  = Math.max(-1.45, Math.min(1.45, pitch));
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    locked = document.pointerLockElement === renderer.domElement;
+    document.getElementById('prompt-lock').classList.toggle('show', !locked && !GS.docked);
+    document.getElementById('lock-hint').style.opacity = locked ? '0' : '.6';
+  });
+
+  renderer.domElement.addEventListener('click', () => {
+    if (!GS.docked && !anyModalOpen()) requestLock();
+  });
+}
+
+function requestLock() {
+  renderer.domElement.requestPointerLock();
+}
+
+function anyModalOpen() {
+  return document.getElementById('station-modal').classList.contains('show') ||
+         document.getElementById('starmap-modal').classList.contains('show');
+}
+
+function updateFlight(dt) {
+  if (GS.docked || GS.warping) return;
+
+  const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+  camera.quaternion.setFromEuler(euler);
+
+  const spd   = GS.flightSpeed();
+  const move  = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp'])    move.z -= 1;
+  if (keys['KeyS'] || keys['ArrowDown'])  move.z += 1;
+  if (keys['KeyA'] || keys['ArrowLeft'])  move.x -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) move.x += 1;
+  if (keys['KeyQ']) move.y += 1;
+  if (keys['KeyE']) move.y -= 1;
+
+  const moving = move.lengthSq() > 0;
+  if (moving) {
+    move.normalize().multiplyScalar(spd * dt);
+    move.applyQuaternion(camera.quaternion);
+    camera.position.add(move);
+  }
+
+  document.getElementById('h-speed').textContent = moving ? Math.round(spd) : 0;
+  const hdgDeg = ((yaw * 180 / Math.PI) % 360 + 360) % 360;
+  document.getElementById('h-hdg').textContent = Math.round(hdgDeg).toString().padStart(3, '0');
+
+  checkProximity();
+}
+
+function checkProximity() {
+  const dDock   = camera.position.distanceTo(STATION_POS);
+  const dBeacon = camera.position.distanceTo(BEACON_POS);
+
+  document.getElementById('prompt-dock').classList.toggle('show', dDock < DOCK_RANGE);
+  document.getElementById('prompt-warp').classList.toggle(
+    'show', dBeacon < WARP_RANGE && GS.fuel >= GS.jumpCost()
+  );
+}
+
+// ════════════════════════════════════════════════
+// DOCKING
+// ════════════════════════════════════════════════
+function handleF() {
+  if (GS.warping || anyModalOpen()) return;
+  if (GS.docked) { undock(); return; }
+  if (camera.position.distanceTo(STATION_POS) < DOCK_RANGE) dock();
+}
+
+function dock() {
+  GS.docked = true;
+  document.exitPointerLock();
+  flashEffect(() => {
+    GS.fuel = Math.min(100, GS.fuel + 20); // partial refuel on dock
+    refreshHUD();
+    openStationModal();
+    document.getElementById('docked-banner').classList.add('show');
+    document.getElementById('docked-sys').textContent = SYSTEMS[GS.sysIdx].name;
+    document.getElementById('prompt-dock').classList.remove('show');
+    document.getElementById('prompt-warp').classList.remove('show');
+    document.getElementById('prompt-lock').classList.remove('show');
+  });
+}
+
+function undock() {
+  GS.docked = false;
+  closeStationModal();
+  document.getElementById('docked-banner').classList.remove('show');
+  camera.position.set(0, 5, 58);
+  yaw = 0; pitch = 0;
+  flashEffect(() => {
+    if (!anyModalOpen()) requestLock();
+  });
+}
+
+// ════════════════════════════════════════════════
+// WARP
+// ════════════════════════════════════════════════
+function handleM() {
+  if (GS.docked || GS.warping) return;
+  if (camera.position.distanceTo(BEACON_POS) < WARP_RANGE) {
+    if (document.getElementById('starmap-modal').classList.contains('show')) closeStarMap();
+    else openStarMap();
+  } else {
+    notify('Fly to the warp beacon first');
+  }
+}
+
+function openStarMap() {
+  document.exitPointerLock();
+  GS.warpTarget = -1;
+  document.getElementById('warp-info').textContent = '';
+  document.getElementById('btn-confirm-warp').style.display = 'none';
+  buildStarMap();
+  document.getElementById('starmap-modal').classList.add('show');
+}
+
+function closeStarMap() {
+  document.getElementById('starmap-modal').classList.remove('show');
+  if (!GS.docked) requestLock();
+}
+
+function buildStarMap() {
+  const svg = document.getElementById('starmap-svg');
+  svg.innerHTML = '';
+
+  // Connection lines
+  for (let i = 0; i < SYSTEMS.length; i++) {
+    for (let j = i + 1; j < SYSTEMS.length; j++) {
+      const a = SYSTEMS[i].mapPos, b = SYSTEMS[j].mapPos;
+      const line = makeSVG('line', { x1:a.x, y1:a.y, x2:b.x, y2:b.y,
+        stroke:'rgba(0,120,200,.18)', 'stroke-width':1 });
+      svg.appendChild(line);
+    }
+  }
+
+  // System nodes
+  SYSTEMS.forEach((sys, i) => {
+    const g = makeSVG('g', { class:'snode', 'data-i': i });
+    const col = '#' + sys.starCol.toString(16).padStart(6,'0');
+    const isCurrent = i === GS.sysIdx;
+
+    g.appendChild(makeSVG('circle', {
+      cx: sys.mapPos.x, cy: sys.mapPos.y, r: 11,
+      fill: col,
+      stroke: isCurrent ? '#ffff00' : 'rgba(0,175,255,.5)',
+      'stroke-width': isCurrent ? 2.5 : 1.5
+    }));
+
+    const lbl = makeSVG('text', { x: sys.mapPos.x, y: sys.mapPos.y + 24, 'text-anchor':'middle' });
+    lbl.textContent = sys.name.toUpperCase();
+    g.appendChild(lbl);
+
+    if (!isCurrent) {
+      g.style.cursor = 'pointer';
+      g.addEventListener('click', () => selectWarpTarget(i));
+    }
+    svg.appendChild(g);
+  });
+}
+
+function makeSVG(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attrs).forEach(([k,v]) => el.setAttribute(k, v));
+  return el;
+}
+
+function selectWarpTarget(idx) {
+  GS.warpTarget = idx;
+  const cost = GS.jumpCost();
+  const info = document.getElementById('warp-info');
+  const btn  = document.getElementById('btn-confirm-warp');
+
+  // Highlight selection
+  document.querySelectorAll('.snode circle').forEach(c => {
+    const i = parseInt(c.closest('.snode').dataset.i);
+    if (i === GS.sysIdx)  c.setAttribute('stroke', '#ffff00');
+    else if (i === idx)   c.setAttribute('stroke', '#00ff66');
+    else                  c.setAttribute('stroke', 'rgba(0,175,255,.5)');
+  });
+
+  if (GS.fuel < cost) {
+    info.textContent = `Need ${cost}% fuel — have ${Math.round(GS.fuel)}%`;
+    btn.style.display = 'none';
+  } else {
+    info.textContent = `Jump to ${SYSTEMS[idx].name}  —  fuel cost: ${cost}%`;
+    btn.style.display = 'inline-block';
+  }
+}
+
+function initiateWarp() {
+  const tgt = GS.warpTarget;
+  if (tgt < 0 || tgt === GS.sysIdx) return;
+  if (GS.fuel < GS.jumpCost()) return notify('Not enough fuel');
+
+  closeStarMap();
+  GS.warping = true;
+  GS.fuel   -= GS.jumpCost();
+
+  // Phase 1 — pulse grows (1.5s)
+  const overlay = document.getElementById('warp-overlay');
+  overlay.style.transition = 'opacity 1.5s ease-in';
+  overlay.style.opacity    = '1';
+
+  setTimeout(() => {
+    // Phase 2 — cut to new system
+    GS.sysIdx = tgt;
+    loadSystem(tgt);
+    recoverSupply();
+
+    // Spawn near beacon facing station
+    camera.position.set(BEACON_POS.x, 5, 65);
+    yaw   = Math.atan2(BEACON_POS.x, 65);
+    pitch = 0;
+    refreshHUD();
+
+    // Phase 3 — shockwave ripple, fade out overlay (0.6s)
+    overlay.style.transition = 'opacity 0.6s ease-out';
+    overlay.style.opacity    = '0';
+
+    const sw = document.getElementById('warp-shockwave');
+    sw.classList.remove('active');
+    void sw.offsetWidth; // reflow to restart animation
+    sw.classList.add('active');
+
+    setTimeout(() => {
+      GS.warping = false;
+      requestLock();
+    }, 600);
+  }, 1500);
+}
+
+// ════════════════════════════════════════════════
+// UI — STATION PANEL
+// ════════════════════════════════════════════════
+function openStationModal() {
+  refreshStationPanel();
+  document.getElementById('station-modal').classList.add('show');
+}
+function closeStationModal() {
+  document.getElementById('station-modal').classList.remove('show');
+}
+
+function refreshStationPanel() {
+  const sys = SYSTEMS[GS.sysIdx];
+  document.getElementById('s-title').textContent = sys.name.toUpperCase() + ' STATION';
+
+  // Market — buy
+  const buyTbl = document.getElementById('buy-table');
+  buyTbl.innerHTML = '';
+  GOODS.forEach(g => {
+    const p    = price(GS.sysIdx, g);
+    const base = sys.base[g];
+    const trend = p < base ? '<span style="color:#3f6">▼</span>'
+                : p > base ? '<span style="color:#f44">▲</span>'
+                : '<span style="color:#445">—</span>';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${g}</td><td>${p} cr</td><td>${trend}</td>
+      <td>
+        <button class="btn" onclick="tryBuy(${GS.sysIdx},'${g}',1)">1</button>
+        <button class="btn" onclick="tryBuy(${GS.sysIdx},'${g}',5)" style="margin-left:3px">5</button>
+        <button class="btn" onclick="tryBuy(${GS.sysIdx},'${g}',10)" style="margin-left:3px">10</button>
+      </td>`;
+    buyTbl.appendChild(tr);
+  });
+
+  // Cargo — sell
+  const sellTbl = document.getElementById('sell-table');
+  sellTbl.innerHTML = '';
+  if (GS.cargo.length === 0) {
+    sellTbl.innerHTML = '<tr><td colspan="6" style="color:#334;padding:14px">Cargo hold is empty</td></tr>';
+  } else {
+    GS.cargo.forEach((item, idx) => {
+      const sp   = price(GS.sysIdx, item.good);
+      const prof = (sp - item.paidPer) * item.qty;
+      const col  = prof >= 0 ? '#3f6' : '#f44';
+      const tr   = document.createElement('tr');
+      tr.innerHTML = `<td>${item.good}</td><td>${item.qty}</td><td>${item.paidPer} cr</td>
+        <td>${sp} cr</td>
+        <td style="color:${col}">${prof >= 0 ? '+' : ''}${prof} cr</td>
+        <td><button class="btn btn-sell" onclick="trySell(${idx})">SELL</button></td>`;
+      sellTbl.appendChild(tr);
+    });
+  }
+
+  // Upgrades
+  const upgList = document.getElementById('upg-list');
+  upgList.innerHTML = '';
+  UPG_DEFS.forEach(def => {
+    const tier = GS.upgrades[def.key];
+    const next = tier < 4 ? def.costs[tier] : null;
+    const pips = Array.from({length:4}, (_,i) =>
+      `<div class="pip${i < tier ? ' on' : ''}"></div>`).join('');
+    const btn  = next !== null
+      ? `<button class="btn btn-upgrade" onclick="tryUpgrade('${def.key}')">${next} cr</button>`
+      : '<span style="color:#3f6;font-size:11px;letter-spacing:1px">MAX</span>';
+    const row = document.createElement('div');
+    row.className = 'upg-row';
+    row.innerHTML = `<div class="upg-label">${def.label}</div>
+      <div class="pips">${pips}</div>
+      <div class="upg-desc">${def.descs[tier-1]}</div>
+      <div>${btn}</div>`;
+    upgList.appendChild(row);
+  });
+}
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    btn.closest('.panel').querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.closest('.panel').querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + tab).classList.add('active');
+    refreshStationPanel();
+  });
+});
+
+// ════════════════════════════════════════════════
+// HUD REFRESH
+// ════════════════════════════════════════════════
+function refreshHUD() {
+  document.getElementById('h-credits').textContent   = GS.credits;
+  document.getElementById('h-cargo').textContent     = GS.cargoTotal();
+  document.getElementById('h-cargo-max').textContent = GS.maxCargo();
+  document.getElementById('h-fuel').textContent      = Math.round(GS.fuel);
+}
+
+// ════════════════════════════════════════════════
+// NOTIFICATION
+// ════════════════════════════════════════════════
+let notifTimer;
+function notify(msg) {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ════════════════════════════════════════════════
+// FLASH EFFECT
+// ════════════════════════════════════════════════
+function flashEffect(cb) {
+  const ol = document.getElementById('warp-overlay');
+  ol.style.transition = 'opacity .25s ease-in';
+  ol.style.opacity    = '.85';
+  setTimeout(() => {
+    ol.style.transition = 'opacity .35s ease-out';
+    ol.style.opacity    = '0';
+    if (cb) cb();
+  }, 250);
+}
+
+// ════════════════════════════════════════════════
+// BUTTON WIRING
+// ════════════════════════════════════════════════
+document.getElementById('btn-launch').addEventListener('click', () => {
+  document.getElementById('start-screen').style.display = 'none';
+  // Start docked
+  GS.docked = true;
+  GS.fuel   = 100;
+  document.getElementById('docked-banner').classList.add('show');
+  document.getElementById('docked-sys').textContent = SYSTEMS[0].name;
+  openStationModal();
+});
+
+document.getElementById('btn-undock-modal').addEventListener('click', () => {
+  if (GS.docked) undock();
+});
+document.getElementById('btn-undock-banner').addEventListener('click', () => {
+  if (GS.docked) undock();
+});
+
+document.getElementById('btn-close-map').addEventListener('click', closeStarMap);
+document.getElementById('btn-confirm-warp').addEventListener('click', initiateWarp);
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Escape') {
+    if (document.getElementById('starmap-modal').classList.contains('show')) closeStarMap();
+  }
+});
+
+// ════════════════════════════════════════════════
+// ANIMATION LOOP
+// ════════════════════════════════════════════════
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsedTime += dt;
+
+  const obj = sysObjs[GS.sysIdx];
+  if (obj) {
+    obj.torus.rotation.z     += dt * 0.18;
+    obj.beacon.rotation.x    += dt * 0.6;
+    obj.beacon.rotation.y    += dt * 0.9;
+    obj.beacon2.rotation.x   -= dt * 0.5;
+    obj.beacon2.rotation.z   += dt * 0.7;
+    const pulse = 0.1 + 0.07 * Math.sin(elapsedTime * 2.8);
+    obj.beaconGlow.material.opacity = pulse;
+    obj.beaconLight.intensity       = 2 + Math.sin(elapsedTime * 2.8) * 0.7;
+    obj.dockRing.material.opacity   = 0.55 + 0.3 * Math.sin(elapsedTime * 3.5);
+  }
+
+  updateFlight(dt);
+  renderer.render(scene, camera);
+}
+
+// ════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════
+initRenderer();
+initControls();
+refreshHUD();
+animate();
+</script>
+</body>
+</html>

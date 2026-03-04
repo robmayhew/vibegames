@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOIDRUN — Deep Space Trader</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Courier New', Courier, monospace;
+      color: #88ff44;
+      user-select: none;
+    }
+
+    #canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ── HUD base ── */
+    .hud {
+      position: fixed;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* phosphor scanline overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 0, 0, 0.08) 2px,
+        rgba(0, 0, 0, 0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Top bar ── */
+    #hud-top {
+      top: 12px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      text-shadow: 0 0 8px #88ff44, 0 0 16px #44aa22;
+    }
+
+    #hud-top .hud-block {
+      background: rgba(0, 10, 0, 0.7);
+      border: 1px solid #33661a;
+      padding: 6px 14px;
+      min-width: 140px;
+      text-align: center;
+    }
+
+    #hud-top .hud-label {
+      font-size: 9px;
+      color: #44aa22;
+      letter-spacing: 3px;
+      margin-bottom: 3px;
+    }
+
+    #hud-top .hud-value {
+      color: #aaffaa;
+      font-size: 14px;
+    }
+
+    /* fuel bar */
+    #fuel-bar-wrap {
+      width: 100%;
+      height: 4px;
+      background: #0a1a04;
+      margin-top: 4px;
+      border: 1px solid #224411;
+    }
+    #fuel-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #44aa22, #88ff44);
+      transition: width 0.3s;
+      box-shadow: 0 0 6px #88ff44;
+    }
+
+    /* ── Reticle ── */
+    #hud-reticle {
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+    }
+
+    #hud-reticle::before,
+    #hud-reticle::after {
+      content: '';
+      position: absolute;
+      background: #88ff44;
+      opacity: 0.8;
+      box-shadow: 0 0 4px #88ff44;
+    }
+    /* horizontal bar */
+    #hud-reticle::before {
+      width: 100%;
+      height: 1px;
+      top: 50%;
+      left: 0;
+    }
+    /* vertical bar */
+    #hud-reticle::after {
+      width: 1px;
+      height: 100%;
+      left: 50%;
+      top: 0;
+    }
+
+    .reticle-corner {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-color: #88ff44;
+      border-style: solid;
+      opacity: 0.9;
+      box-shadow: 0 0 4px #88ff44;
+    }
+    .reticle-corner.tl { top: -8px; left: -8px; border-width: 1px 0 0 1px; }
+    .reticle-corner.tr { top: -8px; right: -8px; border-width: 1px 1px 0 0; }
+    .reticle-corner.bl { bottom: -8px; left: -8px; border-width: 0 0 1px 1px; }
+    .reticle-corner.br { bottom: -8px; right: -8px; border-width: 0 1px 1px 0; }
+
+    /* ── Bottom left ── */
+    #hud-bottom-left {
+      bottom: 20px;
+      left: 20px;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      text-shadow: 0 0 8px #88ff44;
+    }
+
+    #system-name {
+      font-size: 16px;
+      color: #ccff88;
+      letter-spacing: 3px;
+      margin-bottom: 8px;
+      text-shadow: 0 0 10px #88ff44, 0 0 20px #44aa22;
+    }
+
+    .prompt-line {
+      color: #55aa33;
+      font-size: 11px;
+      letter-spacing: 2px;
+      margin-top: 4px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .prompt-line.visible { opacity: 1; }
+    .prompt-key {
+      color: #aaffaa;
+      border: 1px solid #55aa33;
+      padding: 1px 5px;
+      margin-right: 4px;
+      font-size: 10px;
+    }
+
+    /* ── Bottom right ── */
+    #hud-bottom-right {
+      bottom: 20px;
+      right: 200px;
+      text-align: right;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      text-shadow: 0 0 6px #88ff44;
+    }
+
+    #speed-display {
+      font-size: 22px;
+      color: #aaffaa;
+      letter-spacing: 2px;
+    }
+    #speed-label { font-size: 9px; color: #44aa22; letter-spacing: 3px; }
+
+    /* ── Radar Panel ── */
+    #radar-panel {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      width: 180px;
+      background: rgba(0, 8, 0, 0.85);
+      border: 1px solid #224411;
+      padding: 6px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #radar-panel .panel-title {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: #44aa22;
+      text-align: center;
+      margin-bottom: 4px;
+      text-shadow: 0 0 6px #44aa22;
+    }
+
+    #radar-canvas {
+      display: block;
+      margin: 0 auto;
+      border: 1px solid #1a3310;
+      background: #000800;
+    }
+
+    #contact-list {
+      margin-top: 6px;
+      font-size: 9px;
+      letter-spacing: 0.5px;
+      color: #446633;
+      max-height: 90px;
+      overflow: hidden;
+    }
+
+    .contact-row {
+      padding: 1px 2px;
+      border-bottom: 1px solid #0a1a06;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .contact-row.active {
+      color: #88ff44;
+      background: rgba(68, 255, 68, 0.05);
+      text-shadow: 0 0 4px #88ff44;
+    }
+
+    /* ── Target info ── */
+    #target-info {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, calc(-50% + 40px));
+      display: none;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: #88ff44;
+      text-shadow: 0 0 6px #88ff44;
+      text-transform: uppercase;
+      background: rgba(0,8,0,0.5);
+      padding: 3px 10px;
+      border: 1px solid #336622;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* ── Target bracket ── */
+    #target-bracket {
+      position: fixed;
+      display: none;
+      width: 40px;
+      height: 40px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .bracket-corner {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: #44ff44;
+      border-style: solid;
+      opacity: 0.9;
+      box-shadow: 0 0 5px #44ff44;
+    }
+    .bracket-corner.tl { top: 0; left: 0; border-width: 2px 0 0 2px; }
+    .bracket-corner.tr { top: 0; right: 0; border-width: 2px 2px 0 0; }
+    .bracket-corner.bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+    .bracket-corner.br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+    /* ── Flash overlay ── */
+    #flash-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      background: radial-gradient(ellipse at center, #aaffaa 0%, #22aa44 40%, #001100 100%);
+    }
+
+    @keyframes warpRipple {
+      0%   { opacity: 1; transform: scale(1); }
+      50%  { opacity: 0.5; transform: scale(1.05); }
+      100% { opacity: 0; transform: scale(1); }
+    }
+
+    #flash-overlay.ripple {
+      animation: warpRipple 0.6s ease-out forwards;
+    }
+
+    /* ── Station Modal ── */
+    #station-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background: rgba(0, 5, 0, 0.95);
+      z-index: 200;
+      pointer-events: all;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      letter-spacing: 5px;
+      color: #ccff88;
+      text-shadow: 0 0 14px #88ff44;
+      text-align: center;
+      border-bottom: 1px solid #336622;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      text-transform: uppercase;
+    }
+
+    .modal-subtitle {
+      font-size: 11px;
+      color: #55aa33;
+      letter-spacing: 3px;
+      text-align: center;
+      margin-top: -10px;
+      margin-bottom: 16px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid #224411;
+      padding-bottom: 4px;
+    }
+
+    .tab-btn {
+      background: rgba(0,10,0,0.8);
+      border: 1px solid #336622;
+      color: #55aa33;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      letter-spacing: 3px;
+      padding: 6px 20px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover, .tab-btn.active {
+      background: rgba(68, 170, 34, 0.15);
+      color: #aaffaa;
+      border-color: #88ff44;
+      text-shadow: 0 0 8px #88ff44;
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Trade table */
+    .trade-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+    .trade-table th {
+      color: #44aa22;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid #224411;
+      text-transform: uppercase;
+    }
+    .trade-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #0a1a06;
+      color: #88cc66;
+      vertical-align: middle;
+    }
+    .trade-table tr:hover td {
+      background: rgba(68,170,34,0.04);
+    }
+    .trade-table .good-name { color: #aaffaa; }
+    .trade-table .price-buy { color: #ffaa44; }
+    .trade-table .price-sell { color: #44ffaa; }
+    .trade-table .cargo-qty { color: #88ff44; text-align: center; }
+
+    .trade-btn {
+      background: rgba(0,10,0,0.9);
+      border: 1px solid #336622;
+      color: #88ff44;
+      font-family: 'Courier New', monospace;
+      font-size: 10px;
+      letter-spacing: 1px;
+      padding: 4px 10px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.1s;
+      margin: 1px;
+    }
+    .trade-btn:hover:not(:disabled) {
+      background: rgba(68,255,68,0.12);
+      border-color: #88ff44;
+      text-shadow: 0 0 6px #88ff44;
+    }
+    .trade-btn:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+    }
+    .trade-btn.sell { border-color: #224433; color: #44ffaa; }
+    .trade-btn.sell:hover:not(:disabled) {
+      background: rgba(68,255,170,0.12);
+      border-color: #44ffaa;
+    }
+
+    /* Fuel section */
+    .fuel-section {
+      margin-top: 16px;
+      padding: 12px;
+      background: rgba(0,10,0,0.5);
+      border: 1px solid #224411;
+    }
+    .fuel-section .fuel-title {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: #44aa22;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    .fuel-section .fuel-info {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 12px;
+      color: #88cc66;
+    }
+
+    /* Upgrades */
+    .upgrade-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid #0a1a06;
+    }
+    .upgrade-name {
+      flex: 1;
+      color: #aaffaa;
+      font-size: 12px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .upgrade-tier {
+      color: #44aa22;
+      font-size: 10px;
+      letter-spacing: 2px;
+      min-width: 70px;
+    }
+    .upgrade-cost {
+      color: #ffaa44;
+      font-size: 11px;
+      min-width: 90px;
+      text-align: right;
+    }
+
+    /* Undock button */
+    .undock-btn {
+      display: block;
+      width: 100%;
+      margin-top: 20px;
+      padding: 12px;
+      background: rgba(0,10,0,0.9);
+      border: 1px solid #ff4422;
+      color: #ff6644;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .undock-btn:hover {
+      background: rgba(255, 68, 34, 0.1);
+      text-shadow: 0 0 10px #ff4422;
+      border-color: #ff6644;
+    }
+
+    .station-credits-display {
+      text-align: right;
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: #aaffaa;
+      margin-bottom: 12px;
+    }
+    .station-credits-display span { color: #ffcc44; }
+
+    /* ── Star Map Modal ── */
+    #starmap-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background: rgba(0, 3, 0, 0.97);
+      z-index: 200;
+      pointer-events: all;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #starmap-modal.open { display: flex; }
+
+    .starmap-title {
+      font-size: 18px;
+      letter-spacing: 6px;
+      color: #88ff44;
+      text-shadow: 0 0 12px #88ff44;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+    }
+
+    #starmap-svg-container {
+      position: relative;
+      width: 700px;
+      height: 420px;
+      background: rgba(0,8,0,0.9);
+      border: 1px solid #224411;
+    }
+
+    #starmap-svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .starmap-node {
+      cursor: pointer;
+    }
+    .starmap-node circle {
+      transition: r 0.1s;
+    }
+    .starmap-node:hover circle {
+      r: 14;
+    }
+
+    .starmap-footer {
+      display: flex;
+      gap: 16px;
+      margin-top: 16px;
+      align-items: center;
+    }
+
+    .starmap-info {
+      font-size: 11px;
+      color: #55aa33;
+      letter-spacing: 2px;
+    }
+
+    #starmap-jump-btn {
+      background: rgba(0,10,0,0.9);
+      border: 1px solid #88ff44;
+      color: #88ff44;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      letter-spacing: 4px;
+      padding: 10px 30px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all 0.15s;
+    }
+    #starmap-jump-btn:hover:not(:disabled) {
+      background: rgba(136,255,68,0.12);
+      text-shadow: 0 0 10px #88ff44;
+    }
+    #starmap-jump-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    #starmap-close-btn {
+      background: transparent;
+      border: 1px solid #336622;
+      color: #55aa33;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 3px;
+      padding: 10px 20px;
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+    #starmap-close-btn:hover {
+      border-color: #88ff44;
+      color: #88ff44;
+    }
+
+    /* ── Victory Screen ── */
+    #victory-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background: rgba(0,5,0,0.97);
+      z-index: 300;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: all;
+    }
+    #victory-screen.open { display: flex; }
+
+    .victory-title {
+      font-size: 48px;
+      letter-spacing: 10px;
+      color: #ccff88;
+      text-shadow: 0 0 30px #88ff44, 0 0 60px #44aa22;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+    }
+
+    .victory-subtitle {
+      font-size: 16px;
+      letter-spacing: 4px;
+      color: #88ff44;
+      margin-bottom: 40px;
+    }
+
+    .victory-stats {
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: #55aa33;
+      text-align: center;
+      line-height: 2;
+    }
+
+    /* ── Misc ── */
+    .hud-sep {
+      color: #224411;
+      margin: 0 4px;
+    }
+
+    /* scroll styling for modal */
+    #station-modal::-webkit-scrollbar { width: 4px; }
+    #station-modal::-webkit-scrollbar-track { background: #000800; }
+    #station-modal::-webkit-scrollbar-thumb { background: #336622; }
+
+    /* lock indicator */
+    #lock-indicator {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: none;
+      width: 50px;
+      height: 50px;
+      border: 1px solid #ff4444;
+      pointer-events: none;
+      z-index: 15;
+      animation: lockPulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes lockPulse {
+      0% { opacity: 0.4; box-shadow: 0 0 4px #ff4444 inset; }
+      100% { opacity: 0.9; box-shadow: 0 0 12px #ff4444 inset; }
+    }
+
+    /* message log */
+    #message-log {
+      position: fixed;
+      bottom: 80px;
+      left: 20px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #88cc44;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .msg-line {
+      text-shadow: 0 0 6px #44aa22;
+      opacity: 1;
+      transition: opacity 1s;
+      text-transform: uppercase;
+    }
+    .msg-line.fade { opacity: 0; }
+
+    /* cargo bar */
+    #cargo-bar-wrap {
+      width: 100%;
+      height: 4px;
+      background: #0a1a04;
+      margin-top: 4px;
+      border: 1px solid #224411;
+    }
+    #cargo-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #aa4422, #ffaa44);
+      transition: width 0.3s;
+      box-shadow: 0 0 6px #ffaa44;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <!-- HUD Top -->
+  <div id="hud-top" class="hud">
+    <div class="hud-block">
+      <div class="hud-label">Credits</div>
+      <div class="hud-value" id="credits-display">500</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Cargo</div>
+      <div class="hud-value" id="cargo-display">0 / 10</div>
+      <div id="cargo-bar-wrap"><div id="cargo-bar" style="width:0%"></div></div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Fuel</div>
+      <div class="hud-value" id="fuel-display">100</div>
+      <div id="fuel-bar-wrap"><div id="fuel-bar" style="width:100%"></div></div>
+    </div>
+  </div>
+
+  <!-- Reticle -->
+  <div id="hud-reticle" class="hud">
+    <div class="reticle-corner tl"></div>
+    <div class="reticle-corner tr"></div>
+    <div class="reticle-corner bl"></div>
+    <div class="reticle-corner br"></div>
+  </div>
+
+  <!-- Bottom Left -->
+  <div id="hud-bottom-left" class="hud">
+    <div id="system-name">ARCTURUS PRIME</div>
+    <div class="prompt-line" id="prompt-dock"><span class="prompt-key">F</span>DOCK</div>
+    <div class="prompt-line" id="prompt-warp"><span class="prompt-key">M</span>STARMAP / WARP</div>
+  </div>
+
+  <!-- Bottom Right -->
+  <div id="hud-bottom-right" class="hud">
+    <div id="speed-label">SPEED</div>
+    <div id="speed-display">0</div>
+  </div>
+
+  <!-- Radar Panel -->
+  <div id="radar-panel">
+    <div class="panel-title">— CONTACTS —</div>
+    <canvas id="radar-canvas" width="160" height="160"></canvas>
+    <div id="contact-list"></div>
+  </div>
+
+  <!-- Target Info -->
+  <div id="target-info"></div>
+
+  <!-- Target Bracket -->
+  <div id="target-bracket">
+    <div class="bracket-corner tl"></div>
+    <div class="bracket-corner tr"></div>
+    <div class="bracket-corner bl"></div>
+    <div class="bracket-corner br"></div>
+  </div>
+
+  <!-- Flash Overlay -->
+  <div id="flash-overlay"></div>
+
+  <!-- Message Log -->
+  <div id="message-log"></div>
+
+  <!-- Station Modal -->
+  <div id="station-modal">
+    <div class="modal-title" id="station-modal-title">STATION: ARCTURUS PRIME</div>
+    <div class="modal-subtitle" id="station-modal-subtitle">DOCKING PORT ALPHA — ALL SYSTEMS NOMINAL</div>
+    <div class="station-credits-display">CREDITS: <span id="station-credits">500</span></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="trade">TRADE</button>
+      <button class="tab-btn" data-tab="upgrades">UPGRADES</button>
+    </div>
+
+    <div id="tab-trade" class="tab-content active">
+      <table class="trade-table">
+        <thead>
+          <tr>
+            <th>Good</th>
+            <th>Buy</th>
+            <th>Sell</th>
+            <th>Cargo</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="trade-tbody"></tbody>
+      </table>
+      <div class="fuel-section">
+        <div class="fuel-title">— Fuel Bay —</div>
+        <div class="fuel-info">
+          <span>FUEL: <span id="station-fuel">100</span> / <span id="station-fuel-max">100</span></span>
+          <span>PRICE: <span id="station-fuel-price">10</span> CR/UNIT</span>
+          <button class="trade-btn" id="fuel-buy-btn">BUY FUEL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-upgrades" class="tab-content">
+      <div id="upgrades-list"></div>
+    </div>
+
+    <button class="undock-btn" id="undock-btn">[ UNDOCK ]</button>
+  </div>
+
+  <!-- Star Map Modal -->
+  <div id="starmap-modal">
+    <div class="starmap-title">— NAVIGATIONAL CHART —</div>
+    <div id="starmap-svg-container">
+      <svg id="starmap-svg" viewBox="0 0 700 420"></svg>
+    </div>
+    <div class="starmap-footer">
+      <div class="starmap-info" id="starmap-info">SELECT DESTINATION</div>
+      <button id="starmap-jump-btn" disabled>JUMP</button>
+      <button id="starmap-close-btn">CLOSE [ESC]</button>
+    </div>
+  </div>
+
+  <!-- Victory Screen -->
+  <div id="victory-screen">
+    <div class="victory-title">MISSION COMPLETE</div>
+    <div class="victory-subtitle">THE VOID YIELDS TO YOUR WILL</div>
+    <div class="victory-stats" id="victory-stats"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="game.js" defer></script>
+</body>
+</html>

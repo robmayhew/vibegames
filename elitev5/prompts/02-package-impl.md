@@ -11,9 +11,9 @@ executed and the output written to disk. Each invocation is independent.
 Fill in `{{PACKAGE_NAME}}` and `{{PACKAGE_DESCRIPTION}}` before sending.
 
 ```
-You are implementing a single package in a pnpm monorepo for a 3D space exploration
-game. Your ONLY job is to implement the package described below. Do not modify any
-other package.
+You are implementing a single package in a pnpm monorepo for Void Trader, a 3D
+space trading and mining game. Your ONLY job is to implement the package described
+below. Do not modify any other package.
 
 PACKAGE: {{PACKAGE_NAME}}
 DESCRIPTION: {{PACKAGE_DESCRIPTION}}
@@ -49,12 +49,13 @@ CONSTRAINTS:
 | Package | `{{PACKAGE_DESCRIPTION}}` |
 |---------|--------------------------|
 | `renderer` | Manages the Three.js WebGLRenderer, PerspectiveCamera, Scene, and a fixed-timestep render loop. Exposes IRenderer. |
-| `world` | Procedurally generates a star field (BufferGeometry points), planet meshes, and asteroid belts from a numeric seed. Exposes IWorld. |
-| `player` | Represents the player ship as an IPlayer entity. Handles keyboard/gamepad input, applies thrust forces, tracks health and fuel. |
-| `physics` | Runs a simple Euler integration loop over IPhysicsBody objects. Detects sphere-sphere collisions. Exposes ISystem. |
-| `ui` | Mounts an HTML overlay with HUD (health, fuel, coordinates), a minimap canvas, and a pause/menu screen. Exposes IUILayer. |
-| `audio` | Wraps the Web Audio API. Loads and plays positional sound effects and looping ambient tracks. Exposes IAudioManager. |
-| `app` | Imports and wires @space/renderer, @space/world, @space/player, @space/physics, @space/ui, @space/audio. Owns the game loop and GameState machine. |
+| `world` | Procedurally generates a IGalaxy from a numeric seed: star systems on a 2D galaxy map, asteroid belts with tumbling IAsteroid meshes, and orbital station meshes. Exposes IWorld. |
+| `player` | Player ship as IPlayer. Handles keyboard/gamepad input (WASD/mouse pitch-yaw, boost, mining laser hold), applies thrust, manages cargo, fuel, and IComponentHealth degradation from collisions and jumps. |
+| `physics` | Euler integration over IPhysicsBody objects. Detects sphere-sphere collisions (asteroid hits). Exposes ISystem. |
+| `economy` | Manages IMarket price state per station. Simulates NPC traders buying/selling to drive organic price changes. Recalculates prices on each sell transaction and over elapsed time. Exposes ISystem. |
+| `ui` | HTML overlay with HUD (fuel, credits, cargo hold %), galaxy map (fog of war, jump route planning), docking menu (trade, upgrade, refuel), and market price screen. Exposes IUILayer. |
+| `audio` | Wraps Web Audio API. Positional SFX (mining laser tone, jump whoosh, docking clunk). Looping ambient drone. Market alert chime. Exposes IAudioManager. |
+| `app` | Imports and wires all packages. Owns the GameState machine (LOADING → MENU → PLAYING ↔ PAUSED, PLAYING → DOCKED, PLAYING → GAMEOVER). Handles save/load via localStorage (SaveData). |
 
 ---
 
@@ -62,6 +63,6 @@ CONSTRAINTS:
 
 ```
 Phase 1 (sequential):   run 01-superstructure.md → write all output files to disk
-Phase 2 (parallel):     run 02-package-impl.md for renderer, world, player, physics, ui, audio
+Phase 2 (parallel):     run 02-package-impl.md for renderer, world, player, physics, economy, ui, audio
 Phase 3 (sequential):   run 02-package-impl.md for app (after phase 2 is complete)
 ```

@@ -45,6 +45,11 @@ let pipes = [];
 let pipeTimer = 0; // ms since last spawn
 let score = 0;
 
+let hiScore = parseInt(localStorage.getItem('batrace_hiscore') || '0', 10);
+let difficulty = 0; // increments every 10 pipes
+
+function resetDifficulty() { difficulty = 0; }
+
 function resetPipes() {
   pipes = [];
   pipeTimer = 0;
@@ -52,22 +57,34 @@ function resetPipes() {
 }
 
 function spawnPipe() {
-  const gapH = GAP_HEIGHT_MIN + Math.random() * (GAP_HEIGHT_MAX - GAP_HEIGHT_MIN);
-  const gapY = gapH / 2 + 40 + Math.random() * (H - gapH - 80 - 80); // keep gap away from edges
-  const speed = PIPE_SPEED_MIN + Math.random() * (PIPE_SPEED_MAX - PIPE_SPEED_MIN);
+  const gapHMax = Math.max(GAP_HEIGHT_MIN + 20, GAP_HEIGHT_MAX - difficulty * 8);
+  const gapH = GAP_HEIGHT_MIN + Math.random() * (gapHMax - GAP_HEIGHT_MIN);
+  const gapY = gapH / 2 + 40 + Math.random() * (H - gapH - 80 - 80);
+  const speedMin = PIPE_SPEED_MIN + difficulty * 0.3;
+  const speedMax = Math.min(7, PIPE_SPEED_MAX + difficulty * 0.3);
+  const speed = speedMin + Math.random() * (speedMax - speedMin);
   pipes.push({
     x: W + PIPE_W,
-    gapY,        // center Y of the gap
+    gapY,
     gapH,
     speed,
-    sineOffset: Math.random() * Math.PI * 2, // phase offset for sine oscillation
+    sineOffset: Math.random() * Math.PI * 2,
     cleared: false,
   });
 }
 
-function getDifficultySpawnInterval() { return PIPE_SPAWN_INTERVAL_MS; }
+function getDifficultySpawnInterval() {
+  return Math.max(800, PIPE_SPAWN_INTERVAL_MS - difficulty * 150);
+}
 
-function checkDifficultyMilestone() {}
+function checkDifficultyMilestone() {
+  const newDifficulty = Math.floor(score / 10);
+  if (newDifficulty > difficulty) {
+    difficulty = newDifficulty;
+    // Water rises more per pipe
+    water.riseAmount = WATER_RISE_PER_PIPE + difficulty * 5;
+  }
+}
 
 const WATER_RISE_PER_PIPE = 15;      // px per pipe cleared
 const WATER_LERP_SPEED = 0.04;       // how fast water lerps to target
@@ -75,6 +92,13 @@ const WATER_WAVE_AMP = 4;            // wave height in px
 const WATER_WAVE_FREQ = 0.04;        // wave frequency (radians per px)
 
 let water = {};
+
+function saveHiScore() {
+  if (score > hiScore) {
+    hiScore = score;
+    localStorage.setItem('batrace_hiscore', hiScore);
+  }
+}
 
 function resetWater() {
   water = {
@@ -141,6 +165,7 @@ function update(dt) {
     bat.vy += GRAVITY * (dt / 16);
     bat.y += bat.vy * (dt / 16);
     if (bat.deadTimer <= 0) {
+      saveHiScore();
       setState(STATE.GAMEOVER);
     }
     return;
@@ -221,6 +246,18 @@ function render() {
   ctx.closePath();
   ctx.fill();
 
+  // HUD
+  if (state === STATE.PLAYING || state === STATE.DEAD) {
+    ctx.font = 'bold 24px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(score, W / 2, 40);
+    ctx.font = '14px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText(`BEST: ${hiScore}`, W - 12, 24);
+  }
+
   // Bat
   if (state === STATE.PLAYING || state === STATE.DEAD) {
     ctx.save();
@@ -241,12 +278,26 @@ function render() {
     ctx.fillText('UNDERGROUND BAT RACE', W / 2, H / 2 - 20);
     ctx.fillText('Press SPACE or tap to start', W / 2, H / 2 + 20);
   } else if (state === STATE.GAMEOVER) {
-    ctx.fillText('GAME OVER', W / 2, H / 2 - 20);
-    ctx.fillText('Press SPACE or tap to restart', W / 2, H / 2 + 20);
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText('GAME OVER', W / 2, H / 2 - 50);
+    ctx.font = '20px monospace';
+    ctx.fillText(`Score: ${score}`, W / 2, H / 2);
+    ctx.fillText(`Best: ${hiScore}`, W / 2, H / 2 + 30);
+    ctx.font = '16px monospace';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('Press SPACE or tap to restart', W / 2, H / 2 + 70);
   }
 }
 
-function startGame() { setState(STATE.PLAYING); }
+function startGame() {
+  resetBat();
+  resetPipes();
+  resetWater();
+  resetDifficulty();
+  setState(STATE.PLAYING);
+}
 function flapBat() {
   bat.vy = -FLAP_STRENGTH;
 }

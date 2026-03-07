@@ -34,6 +34,39 @@ function resetBat() {
 }
 resetBat();
 
+const PIPE_W = 60;
+const GAP_HEIGHT_MIN = 100;
+const GAP_HEIGHT_MAX = 200;
+const PIPE_SPEED_MIN = 2;
+const PIPE_SPEED_MAX = 3.5;
+const PIPE_SPAWN_INTERVAL_MS = 2000; // ms between spawns
+
+let pipes = [];
+let pipeTimer = 0; // ms since last spawn
+let score = 0;
+
+function resetPipes() {
+  pipes = [];
+  pipeTimer = 0;
+  score = 0;
+}
+
+function spawnPipe() {
+  const gapH = GAP_HEIGHT_MIN + Math.random() * (GAP_HEIGHT_MAX - GAP_HEIGHT_MIN);
+  const gapY = gapH / 2 + 40 + Math.random() * (H - gapH - 80 - 80); // keep gap away from edges
+  const speed = PIPE_SPEED_MIN + Math.random() * (PIPE_SPEED_MAX - PIPE_SPEED_MIN);
+  pipes.push({
+    x: W + PIPE_W,
+    gapY,        // center Y of the gap
+    gapH,
+    speed,
+    sineOffset: Math.random() * Math.PI * 2, // phase offset for sine oscillation
+    cleared: false,
+  });
+}
+
+function getDifficultySpawnInterval() { return PIPE_SPAWN_INTERVAL_MS; }
+
 let lastTime = 0;
 const MAX_DT = 50; // cap delta to 50ms to prevent spiral-of-death
 
@@ -53,10 +86,40 @@ function update(dt) {
   bat.vy += GRAVITY * scale;
   if (bat.vy > TERMINAL_VEL) bat.vy = TERMINAL_VEL;
   bat.y += bat.vy * scale;
+
+  // Spawn pipes
+  pipeTimer += dt;
+  const spawnInterval = getDifficultySpawnInterval();
+  if (pipeTimer >= spawnInterval) {
+    pipeTimer -= spawnInterval;
+    spawnPipe();
+  }
+
+  // Scroll pipes + sine oscillation of gap Y
+  const time = performance.now() / 1000;
+  for (const p of pipes) {
+    p.x -= p.speed * scale;
+    // Sine oscillation: gap center moves ±60px around a stable band
+    p.gapY = p.gapY + Math.sin(time * 1.2 + p.sineOffset) * 0.4 * scale;
+    p.gapY = Math.max(p.gapH / 2 + 20, Math.min(H - p.gapH / 2 - 100, p.gapY));
+  }
+
+  // Remove off-screen pipes
+  pipes = pipes.filter(p => p.x + PIPE_W > 0);
 }
 function render() {
   ctx.fillStyle = '#1a0a2e';
   ctx.fillRect(0, 0, W, H);
+
+  // Pipes
+  ctx.fillStyle = '#2d4a1e';
+  for (const p of pipes) {
+    const topH = p.gapY - p.gapH / 2;
+    const botY = p.gapY + p.gapH / 2;
+    const botH = H - botY;
+    ctx.fillRect(p.x, 0, PIPE_W, topH);           // top pipe
+    ctx.fillRect(p.x, botY, PIPE_W, botH);         // bottom pipe
+  }
 
   // Bat
   if (state === STATE.PLAYING || state === STATE.DEAD) {

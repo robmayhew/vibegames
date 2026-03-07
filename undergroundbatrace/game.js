@@ -67,6 +67,25 @@ function spawnPipe() {
 
 function getDifficultySpawnInterval() { return PIPE_SPAWN_INTERVAL_MS; }
 
+function checkDifficultyMilestone() {}
+
+const WATER_RISE_PER_PIPE = 15;      // px per pipe cleared
+const WATER_LERP_SPEED = 0.04;       // how fast water lerps to target
+const WATER_WAVE_AMP = 4;            // wave height in px
+const WATER_WAVE_FREQ = 0.04;        // wave frequency (radians per px)
+
+let water = {};
+
+function resetWater() {
+  water = {
+    surfaceY: H + 20,   // starts below screen
+    targetY: H + 20,
+    riseAmount: WATER_RISE_PER_PIPE,
+    waveTime: 0,
+  };
+}
+resetWater();
+
 function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
@@ -155,6 +174,20 @@ function update(dt) {
   // Remove off-screen pipes
   pipes = pipes.filter(p => p.x + PIPE_W > 0);
 
+  // Check pipe cleared
+  for (const p of pipes) {
+    if (!p.cleared && p.x + PIPE_W < bat.x) {
+      p.cleared = true;
+      score++;
+      water.targetY -= water.riseAmount;
+      checkDifficultyMilestone();
+    }
+  }
+
+  // Water rise (lerp toward target)
+  water.surfaceY += (water.targetY - water.surfaceY) * WATER_LERP_SPEED;
+  water.waveTime += dt * 0.003;
+
   checkCollisions();
 }
 function render() {
@@ -170,6 +203,23 @@ function render() {
     ctx.fillRect(p.x, 0, PIPE_W, topH);           // top pipe
     ctx.fillRect(p.x, botY, PIPE_W, botH);         // bottom pipe
   }
+
+  // Water body
+  ctx.fillStyle = '#0a3d8f';
+  ctx.fillRect(0, water.surfaceY + WATER_WAVE_AMP, W, H - water.surfaceY);
+
+  // Wave surface (sine ripple)
+  ctx.fillStyle = '#1a6fd4';
+  ctx.beginPath();
+  ctx.moveTo(0, water.surfaceY);
+  for (let x = 0; x <= W; x += 4) {
+    const y = water.surfaceY + Math.sin(x * WATER_WAVE_FREQ + water.waveTime) * WATER_WAVE_AMP;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
 
   // Bat
   if (state === STATE.PLAYING || state === STATE.DEAD) {

@@ -67,6 +67,43 @@ function spawnPipe() {
 
 function getDifficultySpawnInterval() { return PIPE_SPAWN_INTERVAL_MS; }
 
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function checkCollisions() {
+  if (state !== STATE.PLAYING) return;
+
+  // Ceiling
+  if (bat.y < 0) { killBat(); return; }
+
+  // Pipes
+  for (const p of pipes) {
+    const topH = p.gapY - p.gapH / 2;
+    const botY = p.gapY + p.gapH / 2;
+    if (
+      rectsOverlap(bat.x, bat.y, BAT_W, BAT_H, p.x, 0, PIPE_W, topH) ||
+      rectsOverlap(bat.x, bat.y, BAT_W, BAT_H, p.x, botY, PIPE_W, H - botY)
+    ) {
+      killBat(); return;
+    }
+  }
+
+  // Water (filled in Task 6)
+  if (typeof water !== 'undefined' && bat.y + BAT_H >= water.surfaceY) {
+    killBat();
+  }
+}
+
+const DEAD_ANIM_MS = 800;
+
+function killBat() {
+  if (state !== STATE.PLAYING) return;
+  setState(STATE.DEAD);
+  bat.dead = true;
+  bat.deadTimer = DEAD_ANIM_MS;
+}
+
 let lastTime = 0;
 const MAX_DT = 50; // cap delta to 50ms to prevent spiral-of-death
 
@@ -79,6 +116,17 @@ function loop(ts) {
 }
 
 function update(dt) {
+  // Dead tumble
+  if (state === STATE.DEAD) {
+    bat.deadTimer -= dt;
+    bat.vy += GRAVITY * (dt / 16);
+    bat.y += bat.vy * (dt / 16);
+    if (bat.deadTimer <= 0) {
+      setState(STATE.GAMEOVER);
+    }
+    return;
+  }
+
   if (state !== STATE.PLAYING && state !== STATE.DEAD) return;
 
   // Bat physics (scale by dt/16 to normalize to ~60fps feel)
@@ -106,6 +154,8 @@ function update(dt) {
 
   // Remove off-screen pipes
   pipes = pipes.filter(p => p.x + PIPE_W > 0);
+
+  checkCollisions();
 }
 function render() {
   ctx.fillStyle = '#1a0a2e';

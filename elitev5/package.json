@@ -1,0 +1,13 @@
+{
+  "name": "void-trader",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @space/app dev",
+    "build": "pnpm --filter @space/app build",
+    "build:all": "pnpm -r --filter !@space/app build && pnpm --filter @space/app build"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "vite": "^5.2.0"
+  }
+}

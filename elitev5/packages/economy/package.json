@@ -1,0 +1,14 @@
+{
+  "name": "@space/economy",
+  "version": "0.0.1",
+  "private": true,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "build": "vite build", "dev": "vite build --watch" },
+  "dependencies": {
+    "@space/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "vite": "^5.2.0"
+  }
+}

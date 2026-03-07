@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "paths": {
+      "@space/core": ["./packages/core/src/index.ts"],
+      "@space/renderer": ["./packages/renderer/src/index.ts"],
+      "@space/world": ["./packages/world/src/index.ts"],
+      "@space/player": ["./packages/player/src/index.ts"],
+      "@space/physics": ["./packages/physics/src/index.ts"],
+      "@space/economy": ["./packages/economy/src/index.ts"],
+      "@space/ui": ["./packages/ui/src/index.ts"],
+      "@space/audio": ["./packages/audio/src/index.ts"],
+      "@space/app": ["./packages/app/src/index.ts"]
+    }
+  }
+}

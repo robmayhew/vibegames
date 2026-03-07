@@ -1,0 +1,22 @@
+{
+  "name": "@space/app",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
+  "dependencies": {
+    "@space/core": "workspace:*",
+    "@space/renderer": "workspace:*",
+    "@space/world": "workspace:*",
+    "@space/player": "workspace:*",
+    "@space/physics": "workspace:*",
+    "@space/economy": "workspace:*",
+    "@space/ui": "workspace:*",
+    "@space/audio": "workspace:*",
+    "three": "^0.162.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.162.0",
+    "typescript": "^5.4.0",
+    "vite": "^5.2.0"
+  }
+}

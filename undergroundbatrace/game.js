@@ -30,7 +30,8 @@ const BAT_X = W * 0.25;
 let bat = {};
 
 function resetBat() {
-  bat = { x: BAT_X, y: H / 2, vy: 0, dead: false, deadTimer: 0 };
+  bat = { x: BAT_X, y: H / 2, vy: 0, dead: false, deadTimer: 0,
+          wingFrame: 0, wingTimer: 0 };
 }
 resetBat();
 
@@ -189,6 +190,14 @@ function update(dt) {
   if (bat.vy > TERMINAL_VEL) bat.vy = TERMINAL_VEL;
   bat.y += bat.vy * scale;
 
+  // Wing animation — flip frames every 80ms, speed up when flapping hard
+  bat.wingTimer += dt;
+  const flapMs = bat.vy < 0 ? 60 : 120;
+  if (bat.wingTimer >= flapMs) {
+    bat.wingTimer = 0;
+    bat.wingFrame = 1 - bat.wingFrame; // toggle 0/1
+  }
+
   // Spawn pipes
   pipeTimer += dt;
   const spawnInterval = getDifficultySpawnInterval();
@@ -291,11 +300,29 @@ function render() {
   if (state === STATE.PLAYING || state === STATE.DEAD) {
     ctx.save();
     ctx.translate(bat.x + BAT_W / 2, bat.y + BAT_H / 2);
-    // Rotate: map vy [-FLAP_STRENGTH..TERMINAL_VEL] to [-30..90] degrees
-    const angle = (bat.vy / TERMINAL_VEL) * (Math.PI / 2);
+    const angle = Math.max(-0.5, Math.min(Math.PI / 2, (bat.vy / TERMINAL_VEL) * (Math.PI / 2)));
     ctx.rotate(angle);
-    ctx.fillStyle = '#8B5CF6';
+
+    // Wings (frame 0 = up, frame 1 = down)
+    ctx.fillStyle = '#6d28d9';
+    if (bat.wingFrame === 0) {
+      // Wings up
+      ctx.fillRect(-BAT_W / 2, -BAT_H / 2 - 10, BAT_W * 0.45, 10);  // left wing
+      ctx.fillRect(BAT_W * 0.05, -BAT_H / 2 - 10, BAT_W * 0.45, 10); // right wing
+    } else {
+      // Wings down
+      ctx.fillRect(-BAT_W / 2, BAT_H / 2, BAT_W * 0.45, 10);   // left wing
+      ctx.fillRect(BAT_W * 0.05, BAT_H / 2, BAT_W * 0.45, 10);  // right wing
+    }
+
+    // Body
+    ctx.fillStyle = '#4c1d95';
     ctx.fillRect(-BAT_W / 2, -BAT_H / 2, BAT_W, BAT_H);
+
+    // Eyes
+    ctx.fillStyle = '#f87171';
+    ctx.fillRect(BAT_W / 2 - 10, -BAT_H / 2 + 4, 6, 6);
+
     ctx.restore();
   }
 

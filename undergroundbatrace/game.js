@@ -48,6 +48,11 @@ let score = 0;
 let hiScore = parseInt(localStorage.getItem('batrace_hiscore') || '0', 10);
 let difficulty = 0; // increments every 10 pipes
 
+let bgFarX = 0;
+let bgNearX = 0;
+
+function resetBackground() { bgFarX = 0; bgNearX = 0; }
+
 function resetDifficulty() { difficulty = 0; }
 
 function resetPipes() {
@@ -175,6 +180,11 @@ function update(dt) {
 
   // Bat physics (scale by dt/16 to normalize to ~60fps feel)
   const scale = dt / 16;
+
+  // Background parallax
+  bgFarX -= 0.5 * scale;
+  bgNearX -= 1.5 * scale;
+
   bat.vy += GRAVITY * scale;
   if (bat.vy > TERMINAL_VEL) bat.vy = TERMINAL_VEL;
   bat.y += bat.vy * scale;
@@ -216,8 +226,27 @@ function update(dt) {
   checkCollisions();
 }
 function render() {
-  ctx.fillStyle = '#1a0a2e';
+  // Far background — dark cave wall with a repeating stripe pattern
+  ctx.fillStyle = '#0d0820';
   ctx.fillRect(0, 0, W, H);
+
+  // Far layer — subtle repeating vertical dark bands
+  ctx.fillStyle = '#120d28';
+  const stripeW = 80;
+  const farOff = ((bgFarX % stripeW) + stripeW) % stripeW;
+  for (let x = -stripeW + farOff; x < W + stripeW; x += stripeW) {
+    ctx.fillRect(x, 0, stripeW * 0.4, H);
+  }
+
+  // Near layer — dark green rock overhangs along top and bottom
+  ctx.fillStyle = '#1a2e10';
+  const nearOff = ((bgNearX % 120) + 120) % 120;
+  for (let x = -120 + nearOff; x < W + 120; x += 120) {
+    // Top overhang
+    ctx.fillRect(x, 0, 50, 20 + Math.sin(x * 0.05) * 8);
+    // Bottom overhang
+    ctx.fillRect(x + 60, H - 20 - Math.sin(x * 0.05 + 1) * 8, 50, 20 + Math.sin(x * 0.05) * 8);
+  }
 
   // Pipes
   ctx.fillStyle = '#2d4a1e';
@@ -296,6 +325,7 @@ function startGame() {
   resetPipes();
   resetWater();
   resetDifficulty();
+  resetBackground();
   setState(STATE.PLAYING);
 }
 function flapBat() {

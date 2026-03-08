@@ -51,6 +51,7 @@ let difficulty = 0; // increments every 10 pipes
 
 let bgFarX = 0;
 let bgNearX = 0;
+let deathFlash = 0; // 0..1 alpha of red flash
 
 function resetBackground() { bgFarX = 0; bgNearX = 0; }
 
@@ -151,6 +152,7 @@ function killBat() {
   setState(STATE.DEAD);
   bat.dead = true;
   bat.deadTimer = DEAD_ANIM_MS;
+  deathFlash = 1.0;
 }
 
 let lastTime = 0;
@@ -165,6 +167,8 @@ function loop(ts) {
 }
 
 function update(dt) {
+  if (deathFlash > 0) deathFlash -= dt * 0.003;
+
   // Dead tumble
   if (state === STATE.DEAD) {
     bat.deadTimer -= dt;
@@ -284,6 +288,13 @@ function render() {
   ctx.closePath();
   ctx.fill();
 
+  // Danger pulse when water is within 100px of bat
+  if (state === STATE.PLAYING && (bat.y + BAT_H) - water.surfaceY > -100) {
+    const pulse = 0.3 + 0.2 * Math.sin(performance.now() * 0.008);
+    ctx.fillStyle = `rgba(59,130,246,${pulse})`;
+    ctx.fillRect(0, H - 8, W, 8); // blue pulsing bar at bottom
+  }
+
   // HUD
   if (state === STATE.PLAYING || state === STATE.DEAD) {
     ctx.font = 'bold 24px monospace';
@@ -326,13 +337,35 @@ function render() {
     ctx.restore();
   }
 
+  // Death flash
+  if (deathFlash > 0) {
+    ctx.fillStyle = `rgba(220,38,38,${Math.min(deathFlash, 0.4)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 20px monospace';
   ctx.textAlign = 'center';
 
   if (state === STATE.MENU) {
-    ctx.fillText('UNDERGROUND BAT RACE', W / 2, H / 2 - 20);
-    ctx.fillText('Press SPACE or tap to start', W / 2, H / 2 + 20);
+    // Semi-transparent overlay
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#c4b5fd';
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('UNDERGROUND', W / 2, H / 2 - 60);
+    ctx.fillText('BAT RACE', W / 2, H / 2 - 28);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '16px monospace';
+    ctx.fillText('Flap to dodge pipes', W / 2, H / 2 + 20);
+    ctx.fillText('Each pipe raises the water!', W / 2, H / 2 + 44);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('PRESS SPACE / TAP TO START', W / 2, H / 2 + 90);
   } else if (state === STATE.GAMEOVER) {
     ctx.font = 'bold 28px monospace';
     ctx.textAlign = 'center';
